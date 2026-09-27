@@ -139,6 +139,52 @@ class ResumeIQApiTests(unittest.TestCase):
             "Parser configuration error.",
         )
 
+    def test_job_description_route_rejects_empty_text(self) -> None:
+        response = self.client.post(
+            "/v1/job-descriptions",
+            json={"text": " \n\t"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["detail"],
+            "Job-description text cannot be empty.",
+        )
+
+    def test_resume_upload_rejects_corrupted_pdf_with_client_error(self) -> None:
+        response = self.client.post(
+            "/v1/resumes",
+            files={
+                "file": (
+                    "resume.pdf",
+                    b"not a valid PDF",
+                    "application/pdf",
+                )
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["detail"],
+            "The uploaded file is invalid or corrupted.",
+        )
+
+    def test_resume_upload_rejects_oversized_file(self) -> None:
+        with patch("app.api.router.MAX_RESUME_SIZE_BYTES", 5):
+            response = self.client.post(
+                "/v1/resumes",
+                files={
+                    "file": (
+                        "resume.txt",
+                        b"123456",
+                        "text/plain",
+                    )
+                },
+            )
+
+        self.assertEqual(response.status_code, 413)
+        self.assertIn("10 MB limit", response.json()["detail"])
+
     def test_render_endpoint_returns_valid_docx(self) -> None:
         response = self.client.post(
             "/v1/resumes/render",

@@ -24,6 +24,11 @@ from app.models.schemas import (
 from app.services.ats_scoring import calculate_ats_score
 from app.services.cover_letter_generator import generate_cover_letter
 from app.services.job_store import create_job, get_job
+from app.services.resume_extraction import (
+    MAX_RESUME_SIZE_BYTES,
+    RESUME_SIZE_LIMIT_MESSAGE,
+    ResumeTooLargeError,
+)
 from app.services.feedback_generator import (generate_grounded_feedback)
 from app.services.skill_gap_analysis import analyze_skill_gap
 from app.services.job_description_parser import (
@@ -55,7 +60,12 @@ async def upload_resume(
             detail="The uploaded file must have a filename.",
         )
 
-    file_bytes = await file.read()
+    file_bytes = await file.read(MAX_RESUME_SIZE_BYTES + 1)
+    if len(file_bytes) > MAX_RESUME_SIZE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=RESUME_SIZE_LIMIT_MESSAGE,
+        )
 
     try:
         extracted_text = extract_resume_text(
@@ -65,6 +75,11 @@ async def upload_resume(
 
         resume = parse_resume_text(extracted_text)
 
+    except ResumeTooLargeError as error:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=str(error),
+        ) from error
     except ValueError as error:
         raise HTTPException(
             status_code=400,
@@ -179,6 +194,11 @@ def create_background_job(
 ) -> JobStatusResult:
     try:
         return create_job(request)
+    except ResumeTooLargeError as error:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=str(error),
+        ) from error
     except ValueError as error:
         raise HTTPException(
             status_code=400,

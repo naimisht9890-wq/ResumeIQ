@@ -1,3 +1,4 @@
+import base64
 import os
 import tempfile
 import unittest
@@ -127,6 +128,21 @@ class JobStoreTests(unittest.TestCase):
                     },
                 )
             )
+
+    def test_oversized_resume_payload_is_rejected_before_enqueue(self) -> None:
+        with patch("app.services.job_store.MAX_RESUME_SIZE_BYTES", 5):
+            with self.assertRaisesRegex(ValueError, "10 MB limit"):
+                create_job(
+                    CreateJobRequest(
+                        operation="resume_parsing",
+                        payload={
+                            "filename": "resume.txt",
+                            "content_base64": base64.b64encode(
+                                b"123456"
+                            ).decode("ascii"),
+                        },
+                    )
+                )
 
     def test_unknown_job_id_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "Job was not found"):

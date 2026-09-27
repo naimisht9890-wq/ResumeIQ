@@ -103,6 +103,7 @@ type JobStatusResult = {
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
+const MAX_RESUME_SIZE_BYTES = 10 * 1024 * 1024;
 const JOB_TIMEOUT_MS = 180_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -125,16 +126,25 @@ export default function Home() {
   const [activeAction, setActiveAction] = useState("");
   const [error, setError] = useState("");
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    setResumeFile(event.target.files?.[0] ?? null);
+  function selectResumeFile(file: File | null) {
+    if (file && file.size > MAX_RESUME_SIZE_BYTES) {
+      setResumeFile(null);
+      setError("Resume files must be 10 MB or smaller.");
+      return;
+    }
+
+    setResumeFile(file);
     setError("");
+  }
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    selectResumeFile(event.target.files?.[0] ?? null);
   }
 
   function handleFileDrop(event: DragEvent<HTMLLabelElement>) {
     event.preventDefault();
     setIsDragging(false);
-    setResumeFile(event.dataTransfer.files[0] ?? null);
-    setError("");
+    selectResumeFile(event.dataTransfer.files[0] ?? null);
   }
 
   async function analyzeResume(event: FormEvent<HTMLFormElement>) {

@@ -1,3 +1,5 @@
+import base64
+import binascii
 import json
 import sqlite3
 from contextlib import contextmanager
@@ -21,6 +23,11 @@ from app.models.schemas import (
     TailorResumeRequest,
 )
 from app.services.sqlite_database import database_path
+from app.services.resume_extraction import (
+    MAX_RESUME_SIZE_BYTES,
+    RESUME_SIZE_LIMIT_MESSAGE,
+    ResumeTooLargeError,
+)
 
 
 JOB_RETENTION_DAYS = 7
@@ -103,6 +110,19 @@ def _validate_payload(
         raise ValueError(
             f"Invalid payload for job operation '{operation}'."
         ) from error
+
+    if operation == "resume_parsing":
+        try:
+            resume_bytes = base64.b64decode(
+                validated.content_base64,
+                validate=True,
+            )
+        except (binascii.Error, ValueError) as error:
+            raise ValueError(
+                "Resume parsing content must be valid base64."
+            ) from error
+        if len(resume_bytes) > MAX_RESUME_SIZE_BYTES:
+            raise ResumeTooLargeError(RESUME_SIZE_LIMIT_MESSAGE)
 
     if hasattr(validated, "model_dump"):
         return validated.model_dump(mode="json")
