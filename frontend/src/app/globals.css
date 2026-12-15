@@ -872,6 +872,32 @@ summary {
   gap: 8px;
 }
 
+.cover-letter-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cover-letter-options label,
+.cover-letter-editor-label {
+  display: grid;
+  gap: 7px;
+  color: #aab8ca;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.cover-letter-options select {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid rgba(142, 162, 191, 0.18);
+  border-radius: 10px;
+  background: #101d2d;
+  color: #dce6f3;
+  font: inherit;
+}
+
 .action-button {
   display: flex;
   min-height: 42px;
@@ -1069,6 +1095,10 @@ summary {
 }
 
 .cover-letter-draft {
+  display: block;
+  width: 100%;
+  min-height: 200px;
+  resize: vertical;
   margin: 0;
   padding: 15px;
   border: 1px solid rgba(146, 166, 195, 0.12);
@@ -1079,6 +1109,34 @@ summary {
   line-height: 1.85;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.cover-letter-editor-label {
+  margin: 12px 0 7px;
+}
+
+.secondary-button {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border: 1px solid rgba(140, 161, 191, 0.2);
+  border-radius: 10px;
+  background: rgba(21, 34, 52, 0.65);
+  color: #cfdae8;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.secondary-button:hover {
+  border-color: rgba(101, 224, 192, 0.4);
+}
+
+.resume-pdf-preview {
+  display: block;
+  width: 100%;
+  min-height: 540px;
+  border: 1px solid rgba(146, 166, 195, 0.16);
+  border-radius: 12px;
+  background: #fff;
 }
 
 .facts-used {
@@ -1197,6 +1255,155 @@ summary {
   font-weight: 650;
 }
 
+.account-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.account-actions span {
+  max-width: 190px;
+  overflow: hidden;
+  color: #aab8ca;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-actions button {
+  padding: 7px 10px;
+  border: 1px solid rgba(140, 161, 191, 0.2);
+  border-radius: 9px;
+  background: rgba(21, 34, 52, 0.65);
+  color: #c2cedd;
+  font-size: 9px;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.account-actions button:hover {
+  border-color: rgba(101, 224, 192, 0.4);
+  color: var(--mint);
+}
+
+.account-actions button:last-child:hover {
+  border-color: rgba(255, 131, 146, 0.4);
+  color: #f0a4ae;
+}
+
+.auth-shell {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 28px 16px;
+  background:
+    radial-gradient(ellipse at 14% 12%, rgba(45, 87, 128, 0.25), transparent 31rem),
+    radial-gradient(ellipse at 89% 88%, rgba(75, 67, 134, 0.2), transparent 30rem),
+    linear-gradient(150deg, #091321 0%, #07101b 65%, #08111d 100%);
+}
+
+.auth-card {
+  width: min(100%, 440px);
+  padding: clamp(25px, 6vw, 42px);
+  border: 1px solid rgba(158, 178, 205, 0.16);
+  border-radius: 22px;
+  background: rgba(15, 26, 41, 0.78);
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.27);
+  backdrop-filter: blur(20px);
+  animation: rise-in 420ms ease both;
+}
+
+.auth-brand {
+  margin-bottom: 34px;
+}
+
+.auth-card > .eyebrow {
+  margin-bottom: 9px;
+}
+
+.auth-card h1 {
+  margin: 0;
+  color: #f1f5fc;
+  font-size: clamp(25px, 7vw, 32px);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+}
+
+.auth-description {
+  margin: 10px 0 24px;
+  color: #93a2b7;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.auth-form {
+  display: grid;
+  gap: 15px;
+}
+
+.auth-form label {
+  display: grid;
+  gap: 7px;
+  color: #bdc9d9;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.auth-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid rgba(146, 166, 195, 0.17);
+  border-radius: 10px;
+  background: rgba(7, 16, 28, 0.63);
+  color: #e7edf7;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.auth-form input:focus {
+  border-color: rgba(101, 224, 192, 0.55);
+  box-shadow: 0 0 0 3px rgba(101, 224, 192, 0.09);
+}
+
+.auth-form small,
+.auth-privacy {
+  color: #8291a7;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.auth-form .primary-button {
+  margin-top: 4px;
+}
+
+.auth-mode-button {
+  display: block;
+  margin: 19px auto 0;
+  padding: 5px;
+  border: 0;
+  background: transparent;
+  color: #a8dccc;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.auth-mode-button:hover {
+  color: var(--mint);
+}
+
+.auth-privacy {
+  margin: 19px 0 0;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.auth-loading {
+  color: #a9dccc;
+  font-size: 12px;
+}
+
 :focus-visible {
   outline: 2px solid rgba(101, 224, 192, 0.85);
   outline-offset: 3px;
@@ -1292,6 +1499,19 @@ summary {
 
   .topbar-status {
     display: none;
+  }
+
+  .account-actions {
+    gap: 5px;
+  }
+
+  .account-actions span {
+    display: none;
+  }
+
+  .account-actions button {
+    padding: 7px 8px;
+    font-size: 8px;
   }
 
   .page-content {

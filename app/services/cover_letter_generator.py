@@ -1,5 +1,6 @@
 import json
 import os
+import re
 
 from groq import APIError, Groq
 from pydantic import ValidationError
@@ -13,6 +14,7 @@ from app.services.knowledge_retriever import (
     retrieve_context,
 )
 from app.services.skill_gap_analysis import analyze_skill_gap
+from app.services.skill_matching import normalize_text
 
 
 def generate_cover_letter(
@@ -31,6 +33,8 @@ def generate_cover_letter(
             request.resume.summary or "",
             *request.resume.skills,
             *request.resume.certifications,
+            request.tone,
+            request.length,
         ]
     )
     rules = retrieve_context(
@@ -105,6 +109,7 @@ def generate_cover_letter(
         ) from error
 
     _validate_fact_references(result, request)
+    _add_length_warning(result, request)
     result.citations = citations_for_context(rules)
     return result
 
@@ -123,7 +128,7 @@ Return exactly:
 }
 
 Rules:
-1. Write a concise professional cover letter of 3 to 5 paragraphs.
+1. Follow the tone and target word count supplied in the user request.
 2. Use only facts explicitly present in the supplied resume.
 3. Do not invent employers, job titles, dates, skills, metrics,
    responsibilities, achievements, or personal motivations.
@@ -147,8 +152,20 @@ def _build_user_prompt(
         request_data = request.dict()
         gap_data = skill_gap.dict()
 
+    target_word_counts = {
+        "short": "100-150 words",
+        "standard": "180-250 words",
+        "detailed": "250-350 words",
+    }
+    requested_style = (
+        f"Requested tone: {request.tone}.\n"
+        f"Requested length: {request.length} "
+        f"({target_word_counts[request.length]}).\n"
+    )
+
     return (
-        "Create a grounded cover-letter draft.\n\n"
+        "Create a grounded cover-letter draft.\n"
+        f"{requested_style}\n"
         "RESUME AND JOB DESCRIPTION:\n"
         f"{json.dumps(request_data, indent=2)}\n\n"
         "DETERMINISTIC SKILL GAP:\n"
@@ -168,7 +185,9 @@ def _validate_result(data: dict) -> CoverLetterResult:
 def _validate_fact_references(
     result: CoverLetterResult,
     request: CoverLetterRequest,
-) -> None:
+    *,
+    strict: bool = True,
+) -> list[str]:
     source_texts = _resume_source_texts(request)
 
     if not result.draft.strip():
@@ -176,12 +195,41 @@ def _validate_fact_references(
             "Groq returned an empty cover-letter draft."
         )
 
-    for fact in result.resume_facts_used:
-        if fact not in source_texts:
-            raise ValueError(
-                "Groq referenced a resume fact that was not found in "
-                "the supplied resume."
-            )
+    normalized_sources = {normalize_text(text) for text in source_texts}
+    unmatched = [
+        fact
+        for fact in result.resume_facts_used
+        if normalize_text(fact) not in normalized_sources
+    ]
+    if unmatched and strict:
+        raise ValueError(
+            "Groq referenced a resume fact that was not found in "
+            "the supplied resume."
+        )
+    return unmatched
+
+
+def _add_length_warning(
+    result: CoverLetterResult,
+    request: CoverLetterRequest,
+) -> None:
+    word_ranges = {
+        "short": (100, 150),
+        "standard": (180, 250),
+        "detailed": (250, 350),
+    }
+    minimum, maximum = word_ranges[request.length]
+    word_count = len(re.findall(r"\b[\w’'-]+\b", result.draft))
+    if minimum <= word_count <= maximum:
+        return
+
+    warning = (
+        f"The generated draft contains {word_count} words; the selected "
+        f"{request.length} length targets {minimum}-{maximum} words. "
+        "Review and edit the draft before use."
+    )
+    if warning not in result.warnings:
+        result.warnings.append(warning)
 
 
 def _resume_source_texts(
@@ -209,5 +257,24 @@ def _resume_source_texts(
         if project.description:
             source_texts.add(project.description)
         source_texts.update(project.bullets)
+
+    for education in resume.education:
+        if education.degree:
+            source_texts.add(education.degree)
+        if education.school:
+            source_texts.add(education.school)
+        if education.start_date:
+            source_texts.add(education.start_date)
+        if education.end_date:
+            source_texts.add(education.end_date)
+
+    for value in (
+        resume.contact.name,
+        resume.contact.email,
+        resume.contact.phone,
+        resume.contact.location,
+    ):
+        if value:
+            source_texts.add(value)
 
     return source_texts

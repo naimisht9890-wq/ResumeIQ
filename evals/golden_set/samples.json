@@ -1,0 +1,73 @@
+[
+  {
+    "id": "GOLDEN-001",
+    "role": "Senior Backend Engineer",
+    "resume": {
+      "contact": { "name": "Elena Rostova", "email": "elena@example.com", "phone": "+1 555-0192" },
+      "summary": "Senior Backend Engineer with 7 years of experience building distributed microservices in Python, Go, and PostgreSQL.",
+      "experience": [
+        {
+          "title": "Lead Backend Engineer",
+          "company": "CloudScale Inc",
+          "start_date": "2020",
+          "end_date": "Present",
+          "bullets": [
+            "Architected high-throughput payment ingestion pipeline handling 25,000 requests/sec with 99.99% uptime.",
+            "Reduced AWS cloud infrastructure costs by 32% ($120k/yr) by migrating batch jobs to Kubernetes spot instances.",
+            "Mentored 6 junior and mid-level software engineers on clean architecture and test-driven development."
+          ]
+        }
+      ],
+      "skills": ["Python", "Go", "PostgreSQL", "Kubernetes", "Docker", "AWS", "gRPC", "Redis"],
+      "education": [{ "degree": "B.S. in Computer Science", "school": "Georgia Tech", "start_date": "2013", "end_date": "2017" }]
+    },
+    "job_description": {
+      "title": "Senior Distributed Systems Engineer",
+      "company": "FinTech Global",
+      "raw_text": "Looking for a Senior Backend Engineer proficient in Python, Go, Kubernetes, and high-throughput systems.",
+      "required_skills": ["Python", "Go", "Kubernetes", "PostgreSQL", "Distributed Systems"],
+      "preferred_skills": ["Kafka", "AWS"]
+    },
+    "expected_ats_min": 85,
+    "expected_strengths": ["quantification", "relevant skills"],
+    "expected_weaknesses": []
+  },
+  {
+    "id": "GOLDEN-002",
+    "role": "Junior Frontend Developer",
+    "resume": {
+      "contact": { "name": "Sam Rivera", "email": "sam@example.com" },
+      "summary": "Motivated recent bootcamp graduate passionate about web development.",
+      "experience": [
+        {
+          "title": "Junior Web Developer Intern",
+          "company": "Startup Labs",
+          "start_date": "2023",
+          "end_date": "2023",
+          "bullets": [
+            "Assisted team with bug fixes in JavaScript.",
+            "Responsible for updating CSS styles."
+          ]
+        }
+      ],
+      "skills": ["HTML", "CSS", "JavaScript", "React"],
+      "projects": [
+        {
+          "name": "E-Commerce Mock Store",
+          "description": "Built full-stack React shop with cart state management.",
+          "bullets": ["Integrated Stripe checkout API and deployed to Vercel."]
+        }
+      ]
+    },
+    "job_description": {
+      "title": "Frontend Engineer",
+      "company": "Tech Corp",
+      "raw_text": "Seeking Frontend Engineer with strong TypeScript, React, Next.js, and automated testing skills.",
+      "required_skills": ["TypeScript", "React", "Next.js", "Jest"],
+      "preferred_skills": ["Tailwind CSS"]
+    },
+    "expected_ats_min": 45,
+    "expected_strengths": ["projects"],
+    "expected_weaknesses": ["missing TypeScript", "lack of quantified metrics", "passive verbs"]
+  }
+]

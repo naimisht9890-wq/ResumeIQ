@@ -1,12 +1,15 @@
 import unittest
+import base64
 from io import BytesIO
 
 import fitz
 from docx import Document
+from docx.oxml.ns import qn
 
 from app.services.resume_extraction import (
     MAX_RESUME_SIZE_BYTES,
     ResumeTooLargeError,
+    detect_resume_layout_flags,
     extract_resume_text,
 )
 
@@ -82,6 +85,45 @@ class ResumeExtractionTests(unittest.TestCase):
                     "No readable text",
                 ):
                     extract_resume_text(filename, file_bytes)
+
+    def test_detects_tables_and_multiple_columns_in_docx(self) -> None:
+        document = Document()
+        document.add_table(rows=1, cols=2)
+        section_columns = document.sections[0]._sectPr.xpath("./w:cols")[0]
+        section_columns.set(qn("w:num"), "2")
+        output = BytesIO()
+        document.save(output)
+
+        flags = detect_resume_layout_flags("resume.docx", output.getvalue())
+
+        self.assertTrue(any("contains tables" in flag for flag in flags))
+        self.assertTrue(any("multi-column" in flag for flag in flags))
+
+    def test_detects_images_in_docx(self) -> None:
+        image_bytes = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8"
+            "/x8AAwMCAO+/qWQAAAAASUVORK5CYII="
+        )
+        document = Document()
+        document.add_picture(BytesIO(image_bytes))
+        output = BytesIO()
+        document.save(output)
+
+        flags = detect_resume_layout_flags("resume.docx", output.getvalue())
+
+        self.assertTrue(any("contains images" in flag for flag in flags))
+
+    def test_detects_side_by_side_pdf_text_blocks(self) -> None:
+        document = fitz.open()
+        page = document.new_page()
+        page.insert_text((54, 100), "Experience section")
+        page.insert_text((320, 100), "Education section")
+        pdf_bytes = document.tobytes()
+        document.close()
+
+        flags = detect_resume_layout_flags("resume.pdf", pdf_bytes)
+
+        self.assertTrue(any("multiple text columns" in flag for flag in flags))
 
 
 if __name__ == "__main__":

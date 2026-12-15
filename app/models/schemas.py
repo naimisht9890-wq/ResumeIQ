@@ -109,11 +109,20 @@ class TailorResumeResult(BaseModel):
 
 class RenderResumeRequest(BaseModel):
     resume: Resume
+    format: Literal["docx", "pdf"] = "docx"
+    style: Literal["ats_safe", "visual"] = "ats_safe"
+
+
+class RenderCoverLetterRequest(BaseModel):
+    draft: str = Field(min_length=1, max_length=30000)
+    format: Literal["docx", "pdf"] = "pdf"
 
     
 class CoverLetterRequest(BaseModel):
     resume: Resume
     job_description: JobDescription
+    tone: Literal["formal", "enthusiastic", "concise"] = "formal"
+    length: Literal["short", "standard", "detailed"] = "standard"
 
 
 class CoverLetterResult(BaseModel):
@@ -144,7 +153,24 @@ class ResumeParsingJobPayload(BaseModel):
 class JobDescriptionParsingJobPayload(BaseModel):
     text: str
 
-    
+
+class AuthCredentials(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=128)
+
+
+class AuthUserResult(BaseModel):
+    user_id: str
+    email: str
+
+
+class AuthTokenResult(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+    user: AuthUserResult
+
+
 class ATSScoreResult(BaseModel):
     overall: float
     breakdown: ScoreBreakdown

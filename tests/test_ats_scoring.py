@@ -196,6 +196,42 @@ class ATSScoringTests(unittest.TestCase):
             )
         )
 
+    def test_overall_score_uses_case_study_weights(self) -> None:
+        result = calculate_ats_score(
+            ATSScoreRequest(
+                resume=Resume(
+                    contact=ContactInfo(name="Alex Doe"),
+                    skills=["Python"],
+                    experience=[
+                        ExperienceItem(
+                            bullets=["Improved service performance."]
+                        )
+                    ],
+                    education=[],
+                ),
+                job_description=JobDescription(
+                    raw_text="Software engineer",
+                    required_skills=["Python", "SQL"],
+                ),
+            )
+        )
+        expected = round(
+            result.breakdown.format_compliance * 0.25
+            + result.breakdown.section_completeness * 0.15
+            + result.breakdown.keyword_match * 0.30
+            + result.breakdown.quantification * 0.20
+            + result.breakdown.readability * 0.10,
+            2,
+        )
+        citation = next(
+            item for item in result.citations
+            if item.rule_id == "OVERALL_WEIGHTED_SCORE"
+        )
+
+        self.assertEqual(result.overall, expected)
+        self.assertIn("format 25%", citation.note)
+        self.assertIn("keywords 30%", citation.note)
+
     def test_score_cites_retrieved_guidance_without_changing_score(self) -> None:
         request = ATSScoreRequest(
             resume=Resume(

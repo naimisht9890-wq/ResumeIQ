@@ -1,5 +1,6 @@
 import json
 import os
+import re
 
 from groq import APIError, Groq
 from pydantic import ValidationError
@@ -13,6 +14,18 @@ from app.services.knowledge_retriever import (
     retrieve_context,
 )
 from app.services.skill_gap_analysis import analyze_skill_gap
+from app.services.skill_matching import (
+    contains_skill,
+    normalize_text,
+)
+from evals.factuality_checker import verify_text_factuality
+
+
+CLAIM_PATTERN = re.compile(
+    r"\$?\d+(?:[.,]\d+)?\s*(?:%|percent|k|m|b|"
+    r"hours?|days?|weeks?|months?|years?)?",
+    re.IGNORECASE,
+)
 
 
 def tailor_resume(
@@ -188,6 +201,20 @@ def _validate_change_safety(
     request: TailorResumeRequest,
 ) -> None:
     source_texts = _resume_source_texts(request)
+    resume_data = (
+        request.resume.model_dump(mode="json")
+        if hasattr(request.resume, "model_dump")
+        else request.resume.dict()
+    )
+    resume_text = normalize_text(json.dumps(resume_data, ensure_ascii=False))
+    known_skills = list(
+        dict.fromkeys(
+            request.resume.skills
+            + request.job_description.required_skills
+            + request.job_description.preferred_skills
+        )
+    )
+    needs_review = False
 
     for change in result.changes:
         if not change.original_text.strip():
@@ -205,6 +232,40 @@ def _validate_change_safety(
                 "Groq returned original text that was not found in "
                 "the supplied resume."
             )
+        source_metrics = set(CLAIM_PATTERN.findall(resume_text))
+        suggested_metrics = set(
+            CLAIM_PATTERN.findall(
+                normalize_text(change.suggested_text)
+            )
+        )
+        unsupported_metric = bool(suggested_metrics - source_metrics)
+        factuality = verify_text_factuality(change.suggested_text, request.resume)
+        suggested_text = normalize_text(change.suggested_text)
+        unsupported_skills = [
+            skill
+            for skill in known_skills
+            if contains_skill(
+                request.resume,
+                suggested_text,
+                normalize_text(skill),
+            )
+            and not contains_skill(
+                request.resume,
+                resume_text,
+                normalize_text(skill),
+            )
+        ]
+        if unsupported_metric or unsupported_skills or not factuality.is_factual:
+            change.supported_by_resume = False
+            needs_review = True
+
+    if needs_review:
+        warning = (
+            "Some suggested edits contain numbers or target skills not "
+            "found in the resume. Review those edits carefully before use."
+        )
+        if warning not in result.warnings:
+            result.warnings.append(warning)
 
 
 def _resume_source_texts(

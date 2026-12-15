@@ -8,6 +8,12 @@ from app.models.schemas import (
     StrengthsWeaknessesResult,
 )
 from app.services.knowledge_retriever import retrieve_rule
+from app.services.skill_matching import (
+    contains_skill,
+    normalize_text,
+    resume_search_text,
+    unique_canonical_skills,
+)
 
 from app.models.schemas import (
     FeedbackItem,
@@ -238,23 +244,21 @@ def _add_keyword_feedback(
     strengths: list[FeedbackItem],
     weaknesses: list[FeedbackItem],
 ) -> None:
-    resume_text = _resume_text(resume).lower()
-
-    target_skills = (
-        job_description.required_skills
-        + job_description.preferred_skills
+    resume_text = normalize_text(resume_search_text(resume))
+    target_skills = unique_canonical_skills(
+        job_description.required_skills + job_description.preferred_skills
     )
 
     matched = [
         skill
         for skill in target_skills
-        if skill.lower() in resume_text
+        if contains_skill(resume, resume_text, skill)
     ]
 
     missing = [
         skill
         for skill in target_skills
-        if skill.lower() not in resume_text
+        if not contains_skill(resume, resume_text, skill)
     ]
 
     if matched:

@@ -1,0 +1,58 @@
+[
+  {
+    "rule_id": "BP-XYZ-001",
+    "category": "quantification",
+    "severity": "high",
+    "source": "best_practices",
+    "text": "Frame achievements using Google's XYZ formula: 'Accomplished [X], as measured by [Y], by doing [Z]'. Bullets must clearly communicate the quantifiable business impact."
+  },
+  {
+    "rule_id": "BP-ACTION-002",
+    "category": "experience",
+    "severity": "high",
+    "source": "best_practices",
+    "text": "Start every bullet with a strong past-tense action verb (e.g. Engineered, Architected, Accelerated, Reduced, Spearheaded). Avoid passive phrasing such as 'Responsible for' or 'Helped with'."
+  },
+  {
+    "rule_id": "BP-METRICS-003",
+    "category": "quantification",
+    "severity": "high",
+    "source": "best_practices",
+    "text": "Include concrete metrics (percentage improvements, latency reductions, revenue generated, cost savings, user scale) in at least 60% of experience bullet points."
+  },
+  {
+    "rule_id": "BP-LENGTH-004",
+    "category": "readability",
+    "severity": "medium",
+    "source": "best_practices",
+    "text": "Candidates with under 5 years of experience should maintain a strict 1-page resume (400-600 words). Candidates with 5-10+ years may use a 2-page resume (700-1000 words)."
+  },
+  {
+    "rule_id": "BP-SUMMARY-005",
+    "category": "summary",
+    "severity": "low",
+    "source": "best_practices",
+    "text": "The professional summary should be concise (2-4 lines) highlighting primary domain expertise, years of experience, core technical stack, and a notable career achievement."
+  },
+  {
+    "rule_id": "BP-SKILLS-006",
+    "category": "skills",
+    "severity": "medium",
+    "source": "best_practices",
+    "text": "Categorize skills logically (e.g., Languages, Frameworks, Databases, Cloud & DevOps, Tools) rather than listing an unsorted block of words."
+  },
+  {
+    "rule_id": "BP-CHRONOLOGY-007",
+    "category": "experience",
+    "severity": "medium",
+    "source": "best_practices",
+    "text": "Present work history in reverse chronological order. Allocate more bullet points (3-5) to recent, high-impact roles and fewer (1-2) to older positions."
+  },
+  {
+    "rule_id": "BP-BULLET-LENGTH-008",
+    "category": "readability",
+    "severity": "medium",
+    "source": "best_practices",
+    "text": "Each bullet point should span 1 to 2 lines (15-30 words). Avoid massive paragraph blocks that hinder scanning."
+  }
+]

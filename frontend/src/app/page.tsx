@@ -1,1104 +1,550 @@
 "use client";
 
-import { ChangeEvent, DragEvent, FormEvent, useState } from "react";
-
-type ScoreResult = {
-  overall: number;
-  breakdown: {
-    format_compliance: number;
-    section_completeness: number;
-    keyword_match: number;
-    quantification: number;
-    readability: number;
-  };
-  citations: {
-    rule_id: string;
-    source: string;
-    note: string;
-  }[];
-};
-
-type SkillGapResult = {
-  matched_required_skills: string[];
-  missing_required_skills: string[];
-  matched_preferred_skills: string[];
-  missing_preferred_skills: string[];
-  required_match_rate: number;
-};
-
-type ResumeData = {
-  contact: {
-    name?: string | null;
-    email?: string | null;
-    phone?: string | null;
-    location?: string | null;
-    linkedin?: string | null;
-  };
-  summary: string | null;
-  experience: {
-    title: string | null;
-    company: string | null;
-    start_date: string | null;
-    end_date: string | null;
-    bullets: string[];
-  }[];
-  education: {
-    degree: string | null;
-    school: string | null;
-    start_date: string | null;
-    end_date: string | null;
-  }[];
-  skills: string[];
-  projects: {
-    name: string | null;
-    description: string | null;
-    bullets: string[];
-  }[];
-  certifications: string[];
-  red_flags: string[];
-};
-type JobData = Record<string, unknown>;
-type FeedbackItem = {
-  section: string;
-  point: string;
-  evidence: string | null;
-  suggestion: string | null;
-};
-type CitationItem = {
-  rule_id: string;
-  source: string;
-  note: string;
-};
-type FeedbackResult = {
-  strengths: FeedbackItem[];
-  weaknesses: FeedbackItem[];
-  citations: CitationItem[];
-};
-type TailorResult = {
-  changes: TailoredChange[];
-  warnings: string[];
-  citations: CitationItem[];
-};
-type TailoredChange = {
-  section: string;
-  original_text: string;
-  suggested_text: string;
-  reason: string;
-  supported_by_resume: boolean;
-};
-type ChangeDecision = "pending" | "accepted" | "rejected";
-type CoverLetterResult = {
-  draft: string;
-  resume_facts_used: string[];
-  warnings: string[];
-  citations: CitationItem[];
-};
-type JobStatusResult = {
-  job_id: string;
-  operation: string;
-  status: "queued" | "running" | "completed" | "failed";
-  error: string | null;
-  result: unknown;
-};
-
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
-const MAX_RESUME_SIZE_BYTES = 10 * 1024 * 1024;
-const JOB_TIMEOUT_MS = 180_000;
-const REQUEST_TIMEOUT_MS = 30_000;
+import React, { useState, useEffect, useMemo } from "react";
+import { Navbar } from "../components/Navbar";
+import { ScoreGauge } from "../components/ScoreGauge";
+import { StrengthWeaknessCard } from "../components/StrengthWeaknessCard";
+import { DiffView } from "../components/DiffView";
+import { CoverLetterEditor } from "../components/CoverLetterEditor";
+import { DocumentPreview } from "../components/DocumentPreview";
+import {
+  Resume,
+  JobDescription,
+  ATSScoreResult,
+  StrengthsWeaknessesResult,
+  TailorResumeResult,
+  CoverLetterResult,
+  uploadResumeFile,
+  uploadJobDescription,
+  fetchATSScore,
+  fetchStrengthsWeaknesses,
+  fetchTailoredResume,
+  fetchCoverLetter,
+  applyAcceptedChanges,
+  AuthUser,
+  authenticate,
+  fetchCurrentUser,
+  deleteCurrentAccount,
+  getStoredToken,
+} from "../lib/apiClient";
+import {
+  UploadCloud,
+  FileText,
+  Briefcase,
+  Sparkles,
+  ArrowRight,
+  Loader2,
+  CheckCircle2,
+  ShieldCheck,
+  Zap,
+  Layers,
+} from "lucide-react";
 
 export default function Home() {
-  const [resumeFile, setResumeFile] = useState<File | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [jobDescription, setJobDescription] = useState("");
-  const [score, setScore] = useState<ScoreResult | null>(null);
-  const [skillGap, setSkillGap] = useState<SkillGapResult | null>(null);
-  const [resumeData, setResumeData] = useState<ResumeData | null>(null);
-  const [jobData, setJobData] = useState<JobData | null>(null);
-  const [feedback, setFeedback] = useState<FeedbackResult | null>(null);
-  const [tailoring, setTailoring] = useState<TailorResult | null>(null);
-  const [changeDecisions, setChangeDecisions] = useState<
-    Record<number, ChangeDecision>
-  >({});
-  const [coverLetter, setCoverLetter] = useState<CoverLetterResult | null>(null);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [jobProgress, setJobProgress] = useState("");
-  const [activeAction, setActiveAction] = useState("");
+  const [activeTab, setActiveTab] = useState<string>("upload");
+  const [file, setFile] = useState<File | null>(null);
+  const [jdText, setJdText] = useState("");
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [processingStep, setProcessingStep] = useState("");
   const [error, setError] = useState("");
 
-  function selectResumeFile(file: File | null) {
-    if (file && file.size > MAX_RESUME_SIZE_BYTES) {
-      setResumeFile(null);
-      setError("Resume files must be 10 MB or smaller.");
-      return;
-    }
-
-    setResumeFile(file);
-    setError("");
-  }
-
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    selectResumeFile(event.target.files?.[0] ?? null);
-  }
-
-  function handleFileDrop(event: DragEvent<HTMLLabelElement>) {
-    event.preventDefault();
-    setIsDragging(false);
-    selectResumeFile(event.dataTransfer.files[0] ?? null);
-  }
-
-  async function analyzeResume(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (!resumeFile || !jobDescription.trim()) {
-      setError("Upload a resume and paste a job description first.");
-      return;
-    }
-
-    setIsAnalyzing(true);
-    setJobProgress("Starting resume and job-description analysis...");
-    setError("");
-    setScore(null);
-    setSkillGap(null);
-    setResumeData(null);
-    setJobData(null);
-    setFeedback(null);
-    setTailoring(null);
-    setChangeDecisions({});
-    setCoverLetter(null);
-
-    try {
-      const [resume, structuredJob] = await Promise.all([
-        runJob<ResumeData>("resume_parsing", {
-          filename: resumeFile.name,
-          content_base64: await fileToBase64(resumeFile),
-        }, setJobProgress),
-        runJob<JobData>("job_description_parsing", {
-          text: jobDescription,
-        }, setJobProgress),
-      ]);
-      setResumeData(resume);
-      setJobData(structuredJob);
-      const analysisPayload = {
-        resume,
-        job_description: structuredJob,
-      };
-      const [scoreResult, skillGapResult] = await Promise.all([
-        runJob<ScoreResult>("ats_scoring", analysisPayload, setJobProgress),
-        runJob<SkillGapResult>("skill_gap_analysis", analysisPayload, setJobProgress),
-      ]);
-
-      setScore(scoreResult);
-      setSkillGap(skillGapResult);
-      setJobProgress("Analysis complete.");
-    } catch (requestError) {
-      setJobProgress("");
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "The analysis could not be completed.",
-      );
-    } finally {
-      setIsAnalyzing(false);
-    }
-  }
-
-  async function runJob<T>(
-    operation: string,
-    payload: unknown,
-    onStatus?: (message: string) => void,
-  ): Promise<T> {
-    const deadline = Date.now() + JOB_TIMEOUT_MS;
-    const jobResponse = await fetchWithTimeout(`${API_BASE_URL}/v1/jobs`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ operation, payload }),
-    });
-
-    if (!jobResponse.ok) {
-      throw new Error(await getErrorMessage(jobResponse));
-    }
-
-    let job = (await jobResponse.json()) as JobStatusResult;
-    while (job.status === "queued" || job.status === "running") {
-      if (Date.now() >= deadline) {
-        throw new Error(
-          `Timed out waiting for ${operation.replaceAll("_", " ")}. ` +
-            "Check that the ResumeIQ API and job worker are running, then try again.",
-        );
-      }
-      onStatus?.(jobStatusMessage(operation, job.status));
-      await new Promise((resolve) => window.setTimeout(resolve, 1000));
-      const statusResponse = await fetchWithTimeout(
-        `${API_BASE_URL}/v1/jobs/${encodeURIComponent(job.job_id)}`,
-      );
-
-      if (!statusResponse.ok) {
-        throw new Error(await getErrorMessage(statusResponse));
-      }
-
-      job = (await statusResponse.json()) as JobStatusResult;
-    }
-
-    if (job.status === "failed") {
-      throw new Error(job.error ?? `The ${operation} job failed.`);
-    }
-    if (job.result === null || typeof job.result !== "object") {
-      throw new Error(`The ${operation} job completed without a result.`);
-    }
-
-    onStatus?.("");
-    return job.result as T;
-  }
-
-  async function runOptionalAction(
-    action: "feedback" | "tailoring" | "cover-letter",
-  ) {
-    if (!resumeData || !jobData) {
-      setError("Analyze a resume and job description before continuing.");
-      return;
-    }
-
-    setActiveAction(action);
-    setJobProgress("");
-    setError("");
-    try {
-      const payload = {
-        resume: resumeData,
-        job_description: jobData,
-      };
-
-      if (action === "feedback") {
-        setFeedback(
-          await runJob<FeedbackResult>("strengths_weaknesses", payload, setJobProgress),
-        );
-      } else if (action === "tailoring") {
-        const result = await runJob<TailorResult>("tailoring", payload, setJobProgress);
-        setTailoring(result);
-        setChangeDecisions({});
-      } else {
-        setCoverLetter(
-          await runJob<CoverLetterResult>(
-            "cover_letter",
-            payload,
-            setJobProgress,
-          ),
-        );
-      }
-    } catch (requestError) {
-      setJobProgress("");
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "The requested operation failed.",
-      );
-    } finally {
-      setActiveAction("");
-      setJobProgress("");
-    }
-  }
-
-  async function downloadResume() {
-    if (!resumeData) {
-      setError("Analyze a resume before downloading it.");
-      return;
-    }
-
-    setActiveAction("download");
-    setError("");
-    try {
-      const acceptedChanges =
-        tailoring?.changes.filter(
-          (_, index) => changeDecisions[index] === "accepted",
-        ) ?? [];
-      const resumeForDownload = applyAcceptedChanges(
-        resumeData,
-        acceptedChanges,
-      );
-      const response = await fetch(`${API_BASE_URL}/v1/resumes/render`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ resume: resumeForDownload }),
-      });
-
-      if (!response.ok) {
-        throw new Error(await getErrorMessage(response));
-      }
-
-      const fileUrl = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = fileUrl;
-      link.download = acceptedChanges.length
-        ? "tailored_resume.docx"
-        : "resume.docx";
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "The resume download failed.",
-      );
-    } finally {
-      setActiveAction("");
-    }
-  }
-
-  return (
-    <main className="dashboard min-h-screen">
-      <nav className="topbar">
-        <div className="topbar-inner">
-          <a className="brand" href="#top" aria-label="ResumeIQ home">
-            <span className="brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M7 3.75h7l4.25 4.3v12.2H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M14 4v4.5h4.25M8.5 12h7M8.5 15.5h5"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </span>
-            <span>Resume<span className="brand-accent">IQ</span></span>
-          </a>
-          <div className="topbar-links">
-            <a href="#analysis">Workspace</a>
-            <a href="#insights">Insights</a>
-          </div>
-          <span className="topbar-status">
-            <span className="status-dot" />
-            AI resume intelligence
-          </span>
-        </div>
-      </nav>
-
-      <div id="top" className="page-content">
-        <section className="hero">
-          <div className="hero-copy">
-            <p className="eyebrow">
-              <span className="eyebrow-sparkle">✳</span>
-              Your next role starts here
-            </p>
-            <h1 className="hero-title">
-              Make your resume
-              <br />
-              <span>work smarter.</span>
-            </h1>
-            <p className="hero-description">
-              Get a clearer picture of how your experience aligns with the
-              role. Practical, explainable insights to help you apply with
-              confidence.
-            </p>
-            <div className="hero-points">
-              <span><i className="point-check">✓</i> Transparent ATS scoring</span>
-              <span><i className="point-check">✓</i> Resume-grounded guidance</span>
-            </div>
-          </div>
-          <div className="hero-note">
-            <span className="hero-note-icon" aria-hidden="true">✦</span>
-            <div>
-              <strong>Built for better applications</strong>
-              <p>One workspace for your resume and the role you want.</p>
-            </div>
-          </div>
-        </section>
-
-        <div className="workspace-grid">
-          <section id="analysis" className="workspace-panel">
-            <div className="section-heading">
-              <span className="section-index">01</span>
-              <div>
-                <p className="section-kicker">Start with the essentials</p>
-                <h2>Set up your analysis</h2>
-              </div>
-            </div>
-
-          <form
-            onSubmit={analyzeResume}
-            className="glass-card upload-form"
-          >
-            <label className="field-label">
-              <span className="field-heading">
-                <span className="field-number">1</span>
-                Upload your resume
-              </span>
-              <span
-                className={`upload-dropzone${isDragging ? " is-dragging" : ""}${resumeFile ? " has-file" : ""}`}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setIsDragging(true);
-                }}
-                onDragLeave={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                    setIsDragging(false);
-                  }
-                }}
-                onDrop={handleFileDrop}
-              >
-                <span className="upload-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3"
-                      stroke="currentColor"
-                      strokeWidth="1.7"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </span>
-                <span>
-                  <strong>{resumeFile ? resumeFile.name : "Drop your resume here"}</strong>
-                  <small>{resumeFile ? "Ready to analyze" : "or click to browse · PDF, DOCX, or TXT"}</small>
-                </span>
-                <input
-                  type="file"
-                  accept=".pdf,.docx,.txt"
-                  onChange={handleFileChange}
-                  className="sr-only"
-                />
-              </span>
-            </label>
-
-            <label className="field-label">
-              <span className="field-heading">
-                <span className="field-number">2</span>
-                Add the target job description
-              </span>
-              <textarea
-                value={jobDescription}
-                onChange={(event) => setJobDescription(event.target.value)}
-                placeholder="Paste the job description to compare its requirements with your experience..."
-                rows={7}
-                className="job-description-input"
-              />
-              <span className="field-hint">
-                Include the full description for the most relevant skill-match insights.
-              </span>
-            </label>
-
-            {error && (
-              <p role="alert" className="error-message">
-                {error}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={isAnalyzing || !resumeFile || !jobDescription.trim()}
-              className="primary-button"
-            >
-              {isAnalyzing ? (
-                <>
-                  <span className="loading-spinner" aria-hidden="true" />
-                  Analyzing your resume
-                </>
-              ) : (
-                <>
-                  Analyze my resume
-                  <span aria-hidden="true">→</span>
-                </>
-              )}
-            </button>
-            {(isAnalyzing || jobProgress) && (
-              <p className="job-progress" role="status" aria-live="polite">
-                {isAnalyzing && <span className="loading-spinner" aria-hidden="true" />}
-                {jobProgress}
-              </p>
-            )}
-            <p className="privacy-note">
-              Resume text is processed for your analysis and AI-generated suggestions.
-            </p>
-          </form>
-        </section>
-
-        <section id="insights" className="insights-column">
-          <div className="section-heading insights-heading">
-            <span className="section-index">02</span>
-            <div>
-              <p className="section-kicker">A clearer view of your fit</p>
-              <h2>Your resume insights</h2>
-            </div>
-          </div>
-
-          <div className="glass-card score-card">
-            <div className="score-card-heading">
-              <div>
-                <p className="card-eyebrow">Resume overview</p>
-                <h3>ATS compatibility</h3>
-              </div>
-              {score && <span className="complete-badge"><span /> Analysis complete</span>}
-            </div>
-            <div className="score-overview">
-              <div
-                className="score-gauge"
-                style={{
-                  background: `conic-gradient(#65e0c0 ${score ? score.overall : 0}%, #253448 0)`,
-                }}
-              >
-                <div className="score-gauge-inner">
-                  <strong>{score ? Math.round(score.overall) : "--"}</strong>
-                  <span>out of 100</span>
-                </div>
-              </div>
-              <div className="score-summary">
-                <p className="score-label">
-                  {score ? "Your current score" : "Your score will appear here"}
-                </p>
-                <p>
-                  {score
-                    ? "A snapshot of how well your resume aligns with common ATS checks and this role."
-                    : "Upload your resume and add a job description to see your compatibility breakdown."}
-                </p>
-              </div>
-            </div>
-            {score && (
-              <div className="score-breakdown">
-                {Object.entries(score.breakdown).map(([label, value]) => (
-                  <div key={label} className="score-metric">
-                    <p>{label.replaceAll("_", " ")}</p>
-                    <div className="metric-track">
-                      <span
-                        style={{
-                          width: `${Math.max(0, Math.min(100, value))}%`,
-                        }}
-                      />
-                    </div>
-                    <strong>{Math.round(value)}<small>/100</small></strong>
-                  </div>
-                ))}
-              </div>
-            )}
-            {score && (
-              <details className="score-citations">
-                <summary>How this score is calculated</summary>
-                <div>
-                  {score.citations.map((citation) => (
-                    <p key={citation.rule_id}>
-                      <strong>{citation.rule_id.replaceAll("_", " ")}</strong>
-                      <span>{citation.note}</span>
-                    </p>
-                  ))}
-                </div>
-              </details>
-            )}
-          </div>
-
-          <div className="glass-card skill-card">
-            <div className="skill-card-heading">
-              <div>
-                <p className="card-eyebrow">Role alignment</p>
-                <h3>Skill gap analysis</h3>
-              </div>
-              <div className="match-rate">
-                <strong>{skillGap ? `${Math.round(skillGap.required_match_rate)}%` : "--"}</strong>
-                <span>required match</span>
-              </div>
-            </div>
-            {skillGap && (
-              <div className="skill-progress">
-                <span
-                  style={{
-                    width: `${Math.max(0, Math.min(100, skillGap.required_match_rate))}%`,
-                  }}
-                />
-              </div>
-            )}
-
-            {skillGap && (
-              <div className="skill-lists">
-                <SkillList
-                  title="Skills found in your resume"
-                  skills={skillGap.matched_required_skills}
-                  color="emerald"
-                />
-                <SkillList
-                  title="Required skills to address"
-                  skills={skillGap.missing_required_skills}
-                  color="rose"
-                />
-                <SkillList
-                  title="Preferred skills to address"
-                  skills={skillGap.missing_preferred_skills}
-                  color="amber"
-                />
-              </div>
-            )}
-            {!skillGap && (
-              <p className="insight-placeholder">
-                Add a target role to see matched and missing skills side by side.
-              </p>
-            )}
-          </div>
-
-          {score && skillGap && (
-            <div className="glass-card actions-card">
-              <div>
-                <p className="card-eyebrow">Keep improving</p>
-                <h3>Go beyond the score</h3>
-                <p className="actions-description">
-                  Choose an insight to generate from your resume and this job description.
-                </p>
-              </div>
-              <div className="action-grid">
-                <ActionButton
-                  onClick={() => runOptionalAction("feedback")}
-                  disabled={Boolean(activeAction)}
-                  busy={activeAction === "feedback"}
-                >
-                  Strengths &amp; weaknesses
-                </ActionButton>
-                <ActionButton
-                  onClick={() => runOptionalAction("tailoring")}
-                  disabled={Boolean(activeAction)}
-                  busy={activeAction === "tailoring"}
-                >
-                  Review tailoring suggestions
-                </ActionButton>
-                <ActionButton
-                  onClick={() => runOptionalAction("cover-letter")}
-                  disabled={Boolean(activeAction)}
-                  busy={activeAction === "cover-letter"}
-                >
-                  Generate cover letter
-                </ActionButton>
-                <ActionButton
-                  onClick={downloadResume}
-                  disabled={Boolean(activeAction)}
-                  busy={activeAction === "download"}
-                >
-                  {acceptedChangeCount(tailoring, changeDecisions) > 0
-                    ? `Download tailored DOCX (${acceptedChangeCount(tailoring, changeDecisions)} accepted)`
-                    : "Download resume DOCX"}
-                </ActionButton>
-              </div>
-            </div>
-          )}
-
-          {feedback && (
-            <FeedbackPanel
-              title="Strengths"
-              items={feedback.strengths}
-              citations={feedback.citations}
-            />
-          )}
-          {feedback && (
-            <FeedbackPanel
-              title="Areas to improve"
-              items={feedback.weaknesses}
-            />
-          )}
-
-          {tailoring && (
-            <div className="glass-card result-card">
-              <div className="result-card-heading">
-                <div>
-                  <p className="card-eyebrow">Resume tailoring</p>
-                  <h3>Review suggested changes</h3>
-                </div>
-                <span className="result-icon">↗</span>
-              </div>
-              {tailoring.warnings.map((warning) => (
-                <p key={warning} className="warning-message">
-                  {warning}
-                </p>
-              ))}
-              <div className="suggestion-list">
-                {tailoring.changes.map((change, index) => (
-                  <article
-                    key={`${change.section}-${index}`}
-                    className="suggestion-item"
-                  >
-                    <p className="suggestion-section">
-                      {change.section}
-                      <span className={change.supported_by_resume ? "fact-supported" : "fact-review"}>
-                        {change.supported_by_resume ? "Grounded in your resume" : "Review carefully"}
-                      </span>
-                    </p>
-                    <p className="suggestion-original">
-                      <span>Current</span>{change.original_text}
-                    </p>
-                    <p className="suggestion-proposed">
-                      <span>Suggested</span>{change.suggested_text}
-                    </p>
-                    <p className="suggestion-reason">
-                      {change.reason}
-                    </p>
-                    <div className="decision-row">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setChangeDecisions((current) => ({
-                            ...current,
-                            [index]: "accepted",
-                          }))
-                        }
-                        aria-pressed={changeDecisions[index] === "accepted"}
-                        className={`decision-button accept-button${changeDecisions[index] === "accepted" ? " is-selected" : ""}`}
-                      >
-                        Accept
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setChangeDecisions((current) => ({
-                            ...current,
-                            [index]: "rejected",
-                          }))
-                        }
-                        aria-pressed={changeDecisions[index] === "rejected"}
-                        className={`decision-button reject-button${changeDecisions[index] === "rejected" ? " is-selected" : ""}`}
-                      >
-                        Reject
-                      </button>
-                      <span className="decision-status">
-                        {changeDecisions[index] ?? "Pending"}
-                      </span>
-                    </div>
-                  </article>
-                ))}
-                {tailoring.changes.length === 0 && (
-                  <p className="insight-placeholder">
-                    No text changes were suggested. Check the notes above for more context.
-                  </p>
-                )}
-              </div>
-              <CitationsPanel citations={tailoring.citations} />
-              {acceptedChangeCount(tailoring, changeDecisions) > 0 && (
-                <p className="accepted-message">
-                  {acceptedChangeCount(tailoring, changeDecisions)} accepted
-                  change(s) will be included in the tailored DOCX. Pending and
-                  rejected suggestions will be left out.
-                </p>
-              )}
-            </div>
-          )}
-
-          {coverLetter && (
-            <div className="glass-card result-card">
-              <div className="result-card-heading">
-                <div>
-                  <p className="card-eyebrow">Personalized draft</p>
-                  <h3>Cover letter</h3>
-                </div>
-                <span className="result-icon">✎</span>
-              </div>
-              {coverLetter.warnings.map((warning) => (
-                <p key={warning} className="warning-message">
-                  {warning}
-                </p>
-              ))}
-              <p className="cover-letter-draft">
-                {coverLetter.draft}
-              </p>
-              <div className="facts-used">
-                <p>Resume facts referenced</p>
-                <div>
-                  {coverLetter.resume_facts_used.map((fact) => (
-                    <span key={fact}>
-                      {fact}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <CitationsPanel citations={coverLetter.citations} />
-            </div>
-          )}
-
-          {!score && !skillGap && (
-            <div className="empty-state">
-              <div className="empty-orbit" aria-hidden="true"><span>✦</span></div>
-              <p className="card-eyebrow">Your next step, made clearer</p>
-              <h3>Your insights will appear here</h3>
-              <p>
-                Start with your resume and a job description. ResumeIQ will map
-                the match, surface opportunities, and keep its recommendations
-                grounded in your experience.
-              </p>
-            </div>
-          )}
-        </section>
-      </div>
-      </div>
-      <footer className="page-footer">
-        <span>ResumeIQ</span>
-        <span>Thoughtful tools for your next career move.</span>
-      </footer>
-    </main>
+  // Pipeline Data State
+  const [resume, setResume] = useState<Resume | null>(null);
+  const [jobDescription, setJobDescription] = useState<JobDescription | null>(null);
+  const [score, setScore] = useState<ATSScoreResult | null>(null);
+  const [critique, setCritique] = useState<StrengthsWeaknessesResult | null>(null);
+  const [tailor, setTailor] = useState<TailorResumeResult | null>(null);
+  const [decisions, setDecisions] = useState<Record<number, "accepted" | "rejected" | "pending">>({});
+  const [coverLetter, setCoverLetter] = useState<CoverLetterResult | null>(null);
+  const [coverTone, setCoverTone] = useState<"formal" | "enthusiastic" | "concise">("formal");
+  const [coverLength, setCoverLength] = useState<"short" | "standard" | "detailed">("standard");
+  const [isCoverRegen, setIsCoverRegen] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const finalResume = useMemo(
+    () => resume ? applyAcceptedChanges(resume, tailor?.changes ?? [], decisions) : null,
+    [resume, tailor, decisions],
   );
-}
 
-async function fileToBase64(file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  const chunkSize = 0x8000;
+  function clearResumeSession() {
+    ["resumeiq_active_resume", "resumeiq_active_jd", "resumeiq_active_score", "resumeiq_active_critique", "resumeiq_active_tailor", "resumeiq_active_cover_letter", "resumeiq_active_decisions"].forEach((key) => window.sessionStorage.removeItem(key));
+  }
 
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    binary += String.fromCharCode(
-      ...bytes.subarray(offset, offset + chunkSize),
+  // Load from session storage on mount
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) {
+      const timer = window.setTimeout(() => setAuthLoading(false), 0);
+      return () => window.clearTimeout(timer);
+    }
+    fetchCurrentUser()
+      .then((user) => {
+        setAuthUser(user);
+        try {
+          const analysisVersion = "score-gap-alignment-v2";
+          if (window.sessionStorage.getItem("resumeiq_analysis_version") !== analysisVersion) {
+            [
+              "resumeiq_active_score",
+              "resumeiq_active_critique",
+              "resumeiq_active_tailor",
+              "resumeiq_active_decisions",
+              "resumeiq_active_cover_letter",
+            ].forEach((key) => window.sessionStorage.removeItem(key));
+            window.sessionStorage.setItem("resumeiq_analysis_version", analysisVersion);
+          }
+          const savedResume = window.sessionStorage.getItem("resumeiq_active_resume");
+          if (savedResume) setResume(JSON.parse(savedResume));
+          const savedJd = window.sessionStorage.getItem("resumeiq_active_jd");
+          if (savedJd) setJobDescription(JSON.parse(savedJd));
+          const savedScore = window.sessionStorage.getItem("resumeiq_active_score");
+          if (savedScore) setScore(JSON.parse(savedScore));
+          const savedCritique = window.sessionStorage.getItem("resumeiq_active_critique");
+          if (savedCritique) setCritique(JSON.parse(savedCritique));
+          const savedTailor = window.sessionStorage.getItem("resumeiq_active_tailor");
+          if (savedTailor) setTailor(JSON.parse(savedTailor));
+          const savedCoverLetter = window.sessionStorage.getItem("resumeiq_active_cover_letter");
+          if (savedCoverLetter) setCoverLetter(JSON.parse(savedCoverLetter));
+          const savedDecisions = window.sessionStorage.getItem("resumeiq_active_decisions");
+          if (savedDecisions) setDecisions(JSON.parse(savedDecisions));
+        } catch {}
+      })
+      .catch(() => {
+        window.sessionStorage.removeItem("resumeiq_access_token");
+        clearResumeSession();
+      })
+      .finally(() => setAuthLoading(false));
+  }, []);
+
+  const handleAuthSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setAuthError("");
+    setAuthSubmitting(true);
+    try {
+      const result = await authenticate(authEmail, authPassword, authMode);
+      window.sessionStorage.setItem("resumeiq_access_token", result.access_token);
+      setAuthUser(result.user);
+      setAuthPassword("");
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Sign in failed.");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleSignOut = () => {
+    window.sessionStorage.removeItem("resumeiq_access_token");
+    clearResumeSession();
+    setAuthUser(null);
+    setResume(null);
+    setJobDescription(null);
+    setScore(null);
+    setCritique(null);
+    setTailor(null);
+    setCoverLetter(null);
+    setDecisions({});
+    setFile(null);
+    setJdText("");
+    setActiveTab("upload");
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!window.confirm("Delete your ResumeIQ account and queued analysis data? This cannot be undone.")) return;
+    try {
+      await deleteCurrentAccount();
+      handleSignOut();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete the account.");
+    }
+  };
+
+  const handleStartAnalysis = async () => {
+    if (!file) {
+      setError("Please select a resume file (PDF or DOCX).");
+      return;
+    }
+    setError("");
+    setIsProcessing(true);
+    setScore(null);
+    setCritique(null);
+    setTailor(null);
+    setCoverLetter(null);
+    setDecisions({});
+    ["resumeiq_active_score", "resumeiq_active_critique", "resumeiq_active_tailor", "resumeiq_active_cover_letter", "resumeiq_active_decisions"].forEach((key) => window.sessionStorage.removeItem(key));
+    try {
+      setProcessingStep("Parsing resume & detecting layout red flags...");
+      const parsedResume = await uploadResumeFile(file);
+      setResume(parsedResume);
+      window.sessionStorage.setItem("resumeiq_active_resume", JSON.stringify(parsedResume));
+
+      let parsedJd: JobDescription | null = null;
+      if (jdText.trim()) {
+        setProcessingStep("Parsing target job description & extracting skills...");
+        parsedJd = await uploadJobDescription(jdText.trim());
+        setJobDescription(parsedJd);
+        window.sessionStorage.setItem("resumeiq_active_jd", JSON.stringify(parsedJd));
+      } else {
+        setJobDescription(null);
+        window.sessionStorage.removeItem("resumeiq_active_jd");
+      }
+
+      setProcessingStep("Evaluating ATS sub-scores against RAG knowledge base...");
+      const atsScore = await fetchATSScore(parsedResume, parsedJd);
+      setScore(atsScore);
+      window.sessionStorage.setItem("resumeiq_active_score", JSON.stringify(atsScore));
+
+      setProcessingStep("Generating qualitative strengths & actionable feedback...");
+      const critiqueResult = await fetchStrengthsWeaknesses(parsedResume, parsedJd);
+      setCritique(critiqueResult);
+      window.sessionStorage.setItem("resumeiq_active_critique", JSON.stringify(critiqueResult));
+
+      if (parsedJd) {
+        setProcessingStep("Computing skill gaps & tailoring resume bullets...");
+        const tailorResult = await fetchTailoredResume(parsedResume, parsedJd);
+        setTailor(tailorResult);
+        window.sessionStorage.setItem("resumeiq_active_tailor", JSON.stringify(tailorResult));
+        const initialDec: Record<number, "accepted" | "rejected" | "pending"> = {};
+        tailorResult.changes.forEach((_, idx) => (initialDec[idx] = "pending"));
+        setDecisions(initialDec);
+        window.sessionStorage.setItem("resumeiq_active_decisions", JSON.stringify(initialDec));
+
+        setProcessingStep("Drafting personalized cover letter with tone matching...");
+        const clResult = await fetchCoverLetter(parsedResume, parsedJd, coverTone, coverLength);
+        setCoverLetter(clResult);
+        window.sessionStorage.setItem("resumeiq_active_cover_letter", JSON.stringify(clResult));
+      }
+
+      setActiveTab("score");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "An error occurred during analysis.");
+    } finally {
+      setIsProcessing(false);
+      setProcessingStep("");
+    }
+  };
+
+  const handleCoverLetterRegen = async (
+    t: "formal" | "enthusiastic" | "concise",
+    l: "short" | "standard" | "detailed"
+  ) => {
+    if (!resume || !jobDescription) return;
+    setIsCoverRegen(true);
+    try {
+      const res = await fetchCoverLetter(resume, jobDescription, t, l);
+      setCoverLetter(res);
+      window.sessionStorage.setItem("resumeiq_active_cover_letter", JSON.stringify(res));
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsCoverRegen(false);
+    }
+  };
+
+  if (authLoading) {
+    return <div className="auth-shell"><div className="auth-card text-center text-slate-300">Checking your account…</div></div>;
+  }
+
+  if (!authUser) {
+    return (
+      <div className="auth-shell">
+        <section className="auth-card">
+          <div className="auth-brand flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center"><Sparkles className="w-5 h-5 text-white" /></div>
+            <strong className="text-xl text-white">ResumeIQ</strong>
+          </div>
+          <p className="eyebrow text-blue-300">Resume intelligence</p>
+          <h1>{authMode === "login" ? "Welcome back" : "Create your account"}</h1>
+          <p className="auth-description">Sign in to score, improve, and export your resume.</p>
+          <form className="auth-form" onSubmit={handleAuthSubmit}>
+            <label>Email<input type="email" autoComplete="email" required value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} /></label>
+            <label>Password<input type="password" autoComplete={authMode === "login" ? "current-password" : "new-password"} minLength={12} maxLength={128} required value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} /><small>Use at least 12 characters.</small></label>
+            {authError && <p role="alert" className="text-sm text-rose-300">{authError}</p>}
+            <button className="primary-button" type="submit" disabled={authSubmitting}>{authSubmitting ? "Please wait…" : authMode === "login" ? "Sign In" : "Create Account"}</button>
+          </form>
+          <button className="auth-mode-button" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setAuthError(""); }}>
+            {authMode === "login" ? "New to ResumeIQ? Create an account" : "Already registered? Sign in"}
+          </button>
+          <p className="auth-privacy mt-5">Queued resume data is encrypted at rest and retained for up to 7 days. You can delete your account and queued analyses from the account menu.</p>
+        </section>
+      </div>
     );
   }
 
-  return btoa(binary);
-}
-
-async function fetchWithTimeout(
-  input: RequestInfo | URL,
-  init?: RequestInit,
-): Promise<Response> {
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(
-    () => controller.abort(),
-    REQUEST_TIMEOUT_MS,
-  );
-
-  try {
-    return await fetch(input, { ...init, signal: controller.signal });
-  } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      throw new Error(
-        "The ResumeIQ API did not respond in time. Check that the API is running and try again.",
-      );
-    }
-    if (error instanceof TypeError) {
-      throw new Error(
-        `Could not reach the ResumeIQ API at ${API_BASE_URL}. Start the FastAPI service and check its CORS settings.`,
-      );
-    }
-    throw error;
-  } finally {
-    window.clearTimeout(timeoutId);
-  }
-}
-
-function jobStatusMessage(
-  operation: string,
-  status: JobStatusResult["status"],
-): string {
-  const label = operation.replaceAll("_", " ");
-  return status === "queued"
-    ? `Waiting to start ${label}...`
-    : `Running ${label}...`;
-}
-
-function ActionButton({
-  children,
-  onClick,
-  disabled,
-  busy,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  disabled: boolean;
-  busy: boolean;
-}) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="action-button"
-    >
-      {busy ? (
-        <>
-          <span className="loading-spinner" aria-hidden="true" />
-          Working...
-        </>
-      ) : (
-        <>
-          {children}
-          <span className="action-arrow" aria-hidden="true">→</span>
-        </>
-      )}
-    </button>
-  );
-}
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white">
+      <Navbar
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        hasResume={Boolean(resume)}
+        userEmail={authUser.email}
+        onSignOut={handleSignOut}
+        onDeleteAccount={handleDeleteAccount}
+      />
 
-function acceptedChangeCount(
-  result: TailorResult | null,
-  decisions: Record<number, ChangeDecision>,
-): number {
-  return (
-    result?.changes.filter(
-      (_, index) => decisions[index] === "accepted",
-    ).length ?? 0
-  );
-}
-
-function applyAcceptedChanges(
-  source: ResumeData,
-  changes: TailoredChange[],
-): ResumeData {
-  const updated: ResumeData = structuredClone(source);
-
-  for (const change of changes) {
-    let applied = false;
-
-    if (change.section.toLowerCase() === "summary") {
-      if (updated.summary === change.original_text) {
-        updated.summary = change.suggested_text;
-        applied = true;
-      }
-    } else if (change.section.toLowerCase() === "experience") {
-      for (const item of updated.experience) {
-        const bulletIndex = item.bullets.indexOf(change.original_text);
-        if (bulletIndex !== -1) {
-          item.bullets[bulletIndex] = change.suggested_text;
-          applied = true;
-          break;
-        }
-      }
-    } else if (
-      ["project", "projects"].includes(change.section.toLowerCase())
-    ) {
-      for (const project of updated.projects) {
-        if (project.description === change.original_text) {
-          project.description = change.suggested_text;
-          applied = true;
-          break;
-        }
-
-        if (project.name === change.original_text) {
-          project.name = change.suggested_text;
-          applied = true;
-          break;
-        }
-
-        const bulletIndex = project.bullets.indexOf(change.original_text);
-        if (bulletIndex !== -1) {
-          project.bullets[bulletIndex] = change.suggested_text;
-          applied = true;
-          break;
-        }
-      }
-    }
-
-    if (!applied) {
-      throw new Error(
-        `Could not apply accepted ${change.section} change: the original text no longer matches the resume.`,
-      );
-    }
-  }
-
-  return updated;
-}
-
-function FeedbackPanel({
-  title,
-  items,
-  citations,
-}: {
-  title: string;
-  items: FeedbackItem[];
-  citations?: CitationItem[];
-}) {
-  return (
-    <div className="glass-card feedback-card">
-      <div className="result-card-heading">
-        <div>
-          <p className="card-eyebrow">Personalized feedback</p>
-          <h3>{title}</h3>
-        </div>
-      </div>
-      <div className="feedback-list">
-        {items.map((item, index) => (
-          <article
-            key={`${item.section}-${index}`}
-            className="feedback-item"
-          >
-            <p className="feedback-section">
-              {item.section}
-            </p>
-            <p className="feedback-point">{item.point}</p>
-            {item.evidence && (
-              <p className="feedback-detail">
-                <strong>Evidence</strong>{item.evidence}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-8">
+        {/* TAB 1: UPLOAD & MATCH */}
+        {activeTab === "upload" && (
+          <div className="space-y-8 animate-fadeIn">
+            <div className="text-center max-w-3xl mx-auto space-y-3">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-950/80 border border-blue-800/60 text-blue-400 text-xs font-semibold uppercase tracking-wider">
+                <Sparkles className="w-3.5 h-3.5" /> Next-Gen Resume Intelligence
+              </div>
+              <h1 className="text-4xl sm:text-5xl font-extrabold text-white tracking-tight">
+                Unlock Your Resume&apos;s <span className="bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">True IQ</span>
+              </h1>
+              <p className="text-slate-400 text-sm sm:text-base leading-relaxed">
+                RAG-powered ATS scoring, section-level qualitative critique, grounded bullet rewriting, and personalized cover letters — grounded strictly in verified evidence.
               </p>
+            </div>
+
+            {/* Ingestion Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+              {/* Resume Ingestion */}
+              <div className="bg-slate-900 border border-slate-800/90 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-2 text-blue-400 font-semibold text-sm mb-3">
+                    <FileText className="w-4 h-4" /> 1. Upload Resume File
+                  </div>
+                  <label className="border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-xl p-8 flex flex-col items-center justify-center cursor-pointer transition bg-slate-950/40">
+                    <UploadCloud className="w-10 h-10 text-slate-400 mb-2" />
+                    <span className="text-xs font-semibold text-slate-200">
+                      {file ? file.name : "Click or drop your resume here"}
+                    </span>
+                    <span className="text-[11px] text-slate-500 mt-1">Supports PDF, DOCX, TXT up to 10MB</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.docx,.txt"
+                      className="hidden"
+                      onChange={(e) => setFile(e.target.files?.[0] || null)}
+                    />
+                  </label>
+                  {file && (
+                    <div className="mt-3 flex items-center gap-2 text-xs text-emerald-400 font-medium">
+                      <CheckCircle2 className="w-4 h-4" /> Selected: {file.name} ({(file.size / 1024).toFixed(1)} KB)
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Job Description Ingestion */}
+              <div className="bg-slate-900 border border-slate-800/90 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-2 text-indigo-400 font-semibold text-sm mb-3">
+                    <Briefcase className="w-4 h-4" /> 2. Target Job Description (Optional)
+                  </div>
+                  <textarea
+                    rows={8}
+                    value={jdText}
+                    onChange={(e) => setJdText(e.target.value)}
+                    placeholder="Paste the job description or requirements to enable exact skill matching, role taxonomy gap diffing, and tailored bullet rewrites..."
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-indigo-500 font-sans"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {error && (
+              <div className="max-w-md mx-auto p-3 bg-rose-950/40 border border-rose-800/60 rounded-xl text-xs text-rose-300 text-center">
+                {error}
+              </div>
             )}
-            {item.suggestion && (
-              <p className="feedback-detail">
-                <strong>Suggestion</strong>
-                {item.suggestion}
-              </p>
-            )}
-          </article>
-        ))}
-        {items.length === 0 && (
-          <p className="insight-placeholder">No findings returned.</p>
+
+            {/* Launch Action */}
+            <div className="text-center pt-2">
+              <button
+                onClick={handleStartAnalysis}
+                disabled={isProcessing || !file}
+                className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-emerald-500 hover:opacity-95 text-white font-bold text-sm shadow-xl shadow-blue-900/30 transition inline-flex items-center gap-2 disabled:opacity-50"
+              >
+                {isProcessing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" /> {processingStep || "Processing..."}
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" /> Run Full Intelligence Pipeline <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Feature Highlights Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-12 border-t border-slate-800/80 max-w-4xl mx-auto text-xs text-slate-400">
+              <div className="bg-slate-900/50 p-4 rounded-xl border border-slate-800">
+                <ShieldCheck className="w-5 h-5 text-emerald-400 mb-2" />
+                <h4 className="font-bold text-slate-200 mb-1">Strict RAG Grounding</h4>
+                <p>Every score deduction, critique point, and rewrite is grounded in verified resume facts.</p>
+              </div>
+              <div className="bg-slate-900/50 p-4 rounded-xl border border-slate-800">
+                <Zap className="w-5 h-5 text-blue-400 mb-2" />
+                <h4 className="font-bold text-slate-200 mb-1">ATS Vendor Quirks</h4>
+                <p>Curated knowledge base covering Workday, Greenhouse, Taleo, and iCIMS parsing rules.</p>
+              </div>
+              <div className="bg-slate-900/50 p-4 rounded-xl border border-slate-800">
+                <Layers className="w-5 h-5 text-indigo-400 mb-2" />
+                <h4 className="font-bold text-slate-200 mb-1">Human-In-The-Loop</h4>
+                <p>Inspect side-by-side diffs and accept or reject tailoring changes on a per-bullet basis.</p>
+              </div>
+            </div>
+          </div>
         )}
-      </div>
-      {citations && <CitationsPanel citations={citations} />}
+
+        {/* TAB 2: ATS SCORE */}
+        {activeTab === "score" && score && (
+          <div className="space-y-6 animate-fadeIn">
+            <ScoreGauge score={score} />
+            <div className="flex justify-between items-center pt-4">
+              <button
+                onClick={() => setActiveTab("upload")}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                Upload New
+              </button>
+              <button
+                onClick={() => setActiveTab("analysis")}
+                className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-blue-900/30"
+              >
+                Next: Strengths & Weaknesses <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: STRENGTHS & WEAKNESSES */}
+        {activeTab === "analysis" && (
+          <div className="space-y-6 animate-fadeIn">
+            {critique ? (
+              <StrengthWeaknessCard data={critique} />
+            ) : (
+              <div className="text-center py-12">
+                <Loader2 className="w-8 h-8 animate-spin text-blue-400 mx-auto mb-2" />
+                <p className="text-sm text-slate-400">Loading analysis...</p>
+              </div>
+            )}
+            <div className="flex justify-between items-center pt-4">
+              <button
+                onClick={() => setActiveTab("score")}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                Back to Score
+              </button>
+              <button
+                onClick={() => setActiveTab("tailor")}
+                className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-indigo-900/30"
+              >
+                Next: Tailor Resume <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: TAILOR RESUME */}
+        {activeTab === "tailor" && (
+          <div className="space-y-6 animate-fadeIn">
+            {tailor ? (
+              <DiffView
+                changes={tailor.changes}
+                warnings={tailor.warnings}
+                decisions={decisions}
+                onDecision={(idx, dec) => setDecisions((prev) => {
+                  const next = { ...prev, [idx]: dec };
+                  window.sessionStorage.setItem("resumeiq_active_decisions", JSON.stringify(next));
+                  return next;
+                })}
+              />
+            ) : (
+              <div className="text-center py-12 text-slate-400 text-sm">
+                Provide a target job description on the upload page to enable tailoring.
+              </div>
+            )}
+            <div className="flex justify-between items-center pt-4">
+              <button
+                onClick={() => setActiveTab("analysis")}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                Back to Analysis
+              </button>
+              <button
+                onClick={() => setActiveTab("cover-letter")}
+                className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-indigo-900/30"
+              >
+                Next: Cover Letter <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: COVER LETTER */}
+        {activeTab === "cover-letter" && (
+          <div className="space-y-6 animate-fadeIn">
+            {coverLetter ? (
+              <CoverLetterEditor
+                coverLetter={coverLetter}
+                tone={coverTone}
+                length={coverLength}
+                onToneChange={(t) => {
+                  setCoverTone(t);
+                  handleCoverLetterRegen(t, coverLength);
+                }}
+                onLengthChange={(l) => {
+                  setCoverLength(l);
+                  handleCoverLetterRegen(coverTone, l);
+                }}
+                onRegenerate={() => handleCoverLetterRegen(coverTone, coverLength)}
+                onDraftChange={(draft) => {
+                  setCoverLetter((previous) => previous ? { ...previous, draft } : previous);
+                  const saved = window.sessionStorage.getItem("resumeiq_active_cover_letter");
+                  if (saved) window.sessionStorage.setItem("resumeiq_active_cover_letter", JSON.stringify({ ...JSON.parse(saved), draft }));
+                }}
+                isLoading={isCoverRegen}
+              />
+            ) : (
+              <div className="text-center py-12 text-slate-400 text-sm">
+                Provide a target job description on the upload tab to generate a custom cover letter.
+              </div>
+            )}
+            <div className="flex justify-between items-center pt-4">
+              <button
+                onClick={() => setActiveTab("tailor")}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                Back to Tailoring
+              </button>
+              <button
+                onClick={() => setActiveTab("documents")}
+                className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-emerald-900/30"
+              >
+                Next: Export Documents <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 6: DOCUMENTS */}
+        {activeTab === "documents" && resume && (
+          <div className="space-y-6 animate-fadeIn">
+            {finalResume && <DocumentPreview resume={finalResume} coverLetter={coverLetter?.draft} />}
+            <div className="flex justify-between items-center pt-4">
+              <button
+                onClick={() => setActiveTab("cover-letter")}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                Back to Cover Letter
+              </button>
+              <button
+                onClick={() => setActiveTab("upload")}
+                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold"
+              >
+                Analyze Another Resume
+              </button>
+            </div>
+          </div>
+        )}
+      </main>
     </div>
   );
-}
-
-function CitationsPanel({ citations }: { citations: CitationItem[] }) {
-  if (citations.length === 0) {
-    return null;
-  }
-
-  return (
-    <details className="score-citations">
-      <summary>Grounded in {citations.length} knowledge source(s)</summary>
-      <div>
-        {citations.map((citation) => (
-          <p key={citation.rule_id}>
-            <strong>{citation.rule_id.replaceAll("_", " ")}</strong>
-            <span>{citation.note}</span>
-          </p>
-        ))}
-      </div>
-    </details>
-  );
-}
-
-function SkillList({
-  title,
-  skills,
-  color,
-}: {
-  title: string;
-  skills: string[];
-  color: "emerald" | "rose" | "amber";
-}) {
-  const styles = {
-    emerald: "skill-positive",
-    rose: "skill-negative",
-    amber: "skill-neutral",
-  };
-
-  return (
-    <div>
-      <p className="skill-list-title">{title}</p>
-      {skills.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
-          {skills.map((skill) => (
-            <span
-              key={skill}
-              className={`skill-pill ${styles[color]}`}
-            >
-              {skill}
-            </span>
-          ))}
-        </div>
-      ) : (
-        <p className="insight-placeholder">None detected</p>
-      )}
-    </div>
-  );
-}
-
-async function getErrorMessage(response: Response): Promise<string> {
-  try {
-    const data = await response.json();
-    return data.detail ?? "The API request failed.";
-  } catch {
-    return "The API request failed.";
-  }
 }

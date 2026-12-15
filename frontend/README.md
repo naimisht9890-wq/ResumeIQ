@@ -58,7 +58,38 @@ guidance is shown as context and does not change the numeric score.
   and the required/preferred skill gaps.
 - Generate strengths and improvement feedback, review and accept/reject
   resume-tailoring suggestions, create a cover-letter draft, and download an
-  ATS-friendly DOCX.
+  ATS-friendly DOCX or PDF. PDF resumes can also be previewed in the workspace.
+- Choose a formal, enthusiastic, or concise cover-letter tone and a target
+  length. Edit the generated draft in the browser and download it as text.
+
+## Demo limitations
+
+This project is currently a portfolio/demo application, not a public
+multi-user service. It does not have user authentication, per-user data
+ownership, or a user-triggered data deletion flow. Do not deploy it for
+untrusted users or upload sensitive resumes to a publicly reachable instance.
+The SQLite job store retains completed and failed results for up to seven days;
+the host must also protect the database file and its backups.
+
+The retrieval layer uses category-filtered SQLite FTS5/BM25 over the curated
+resume best-practices corpus. It is not a dense/vector or hybrid embedding
+retriever. ATS scores are deterministic and explainable; retrieved citations
+provide context but do not alter the score. Resume export currently supports
+DOCX and PDF, with an in-workspace PDF preview; cover-letter drafts download
+as plain text. PDF/DOCX layout detection uses conservative heuristics and can
+produce false positives. Tailoring checks flag unsupported numeric claims and
+missing job-target skills for human review; these checks do not prove that all
+generated wording is factually correct.
+
+The production case study additionally describes hosted authentication,
+user-owned deletion, rate limiting, encrypted managed storage, dense/hybrid
+retrieval, a human-annotated evaluation set, and multi-instance worker
+scaling. Those items require further implementation and/or deployment-specific
+configuration before the project can be considered production-ready.
+
+The automated suite is a regression suite, not the case study's 30-50 item
+human-annotated golden evaluation set or LLM-as-judge. Do not treat passing
+tests as validated real-world scoring accuracy.
 
 ## Checks
 

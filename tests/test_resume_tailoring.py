@@ -28,6 +28,7 @@ class ResumeTailoringTests(unittest.TestCase):
             job_description=JobDescription(
                 raw_text="Python backend developer",
                 required_skills=["Python"],
+                preferred_skills=["Docker"],
             ),
         )
 
@@ -61,6 +62,48 @@ class ResumeTailoringTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             _validate_change_safety(result, self.request)
+
+    def test_unsubstantiated_skill_is_flagged_for_manual_review(self) -> None:
+        result = TailorResumeResult(
+            changes=[
+                {
+                    "section": "experience",
+                    "original_text": "Built Python APIs.",
+                    "suggested_text": (
+                        "Built Python APIs and deployed them with Docker."
+                    ),
+                    "reason": "Adds a target role keyword.",
+                    "supported_by_resume": True,
+                }
+            ]
+        )
+
+        _validate_change_safety(result, self.request)
+
+        self.assertFalse(result.changes[0].supported_by_resume)
+        self.assertTrue(
+            any("Review those edits carefully" in warning
+                for warning in result.warnings)
+        )
+
+    def test_unsubstantiated_metric_is_flagged_for_manual_review(self) -> None:
+        result = TailorResumeResult(
+            changes=[
+                {
+                    "section": "experience",
+                    "original_text": "Built Python APIs.",
+                    "suggested_text": (
+                        "Built Python APIs, improving throughput by 35%."
+                    ),
+                    "reason": "Adds measurable impact.",
+                    "supported_by_resume": True,
+                }
+            ]
+        )
+
+        _validate_change_safety(result, self.request)
+
+        self.assertFalse(result.changes[0].supported_by_resume)
 
     def test_result_schema_requires_review_fields(self) -> None:
         result = _validate_result(

@@ -21,9 +21,17 @@ from app.models.schemas import (
 )
 
 
+from app.services.auth import AuthenticatedUser, get_current_user
+
+
 class ResumeIQApiTests(unittest.TestCase):
     def setUp(self) -> None:
         self.client = TestClient(app)
+        self.test_user = AuthenticatedUser(
+            user_id="test-user-123",
+            email="test@example.com",
+        )
+        app.dependency_overrides[get_current_user] = lambda: self.test_user
         self.resume = Resume(
             contact=ContactInfo(
                 name="Alex Doe",
@@ -49,6 +57,7 @@ class ResumeIQApiTests(unittest.TestCase):
         )
 
     def tearDown(self) -> None:
+        app.dependency_overrides.clear()
         self.client.close()
 
     def test_health_endpoint_returns_service_status(self) -> None:
@@ -169,6 +178,38 @@ class ResumeIQApiTests(unittest.TestCase):
             "The uploaded file is invalid or corrupted.",
         )
 
+    def test_resume_upload_includes_detected_docx_layout_flags(self) -> None:
+        document = Document()
+        document.add_paragraph("Resume content for extraction.")
+        document.add_table(rows=1, cols=2)
+        file_bytes = BytesIO()
+        document.save(file_bytes)
+        parsed_resume = Resume(
+            summary="Resume content for extraction.",
+        )
+
+        with patch(
+            "app.api.router.parse_resume_text",
+            return_value=parsed_resume,
+        ):
+            response = self.client.post(
+                "/v1/resumes",
+                files={
+                    "file": (
+                        "resume.docx",
+                        file_bytes.getvalue(),
+                        "application/vnd.openxmlformats-officedocument."
+                        "wordprocessingml.document",
+                    )
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            any("contains tables" in flag
+                for flag in response.json()["red_flags"])
+        )
+
     def test_resume_upload_rejects_oversized_file(self) -> None:
         with patch("app.api.router.MAX_RESUME_SIZE_BYTES", 5):
             response = self.client.post(
@@ -207,6 +248,22 @@ class ResumeIQApiTests(unittest.TestCase):
             for paragraph in document.paragraphs
         )
         self.assertIn("Alex Doe", rendered_text)
+
+    def test_render_endpoint_returns_valid_pdf(self) -> None:
+        response = self.client.post(
+            "/v1/resumes/render",
+            json={
+                "resume": self.resume.model_dump(mode="json"),
+                "format": "pdf",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "application/pdf")
+        self.assertIn(
+            'filename="resume.pdf"',
+            response.headers["content-disposition"],
+        )
 
     def test_genai_routes_return_validated_mocked_results(self) -> None:
         feedback = StrengthsWeaknessesResult(

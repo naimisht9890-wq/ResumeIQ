@@ -23,6 +23,7 @@ from app.models.schemas import (
     TailorResumeRequest,
 )
 from app.services.sqlite_database import database_path
+from app.services.data_protection import decrypt_job_json, encrypt_job_json
 from app.services.resume_extraction import (
     MAX_RESUME_SIZE_BYTES,
     RESUME_SIZE_LIMIT_MESSAGE,
@@ -66,6 +67,7 @@ def _connection() -> Generator[sqlite3.Connection, None, None]:
             """
             CREATE TABLE IF NOT EXISTS jobs (
                 job_id TEXT PRIMARY KEY,
+                user_id TEXT,
                 operation TEXT NOT NULL,
                 payload_json TEXT NOT NULL,
                 status TEXT NOT NULL CHECK (
@@ -77,6 +79,44 @@ def _connection() -> Generator[sqlite3.Connection, None, None]:
                 updated_at TEXT NOT NULL,
                 attempts INTEGER NOT NULL DEFAULT 0
             )
+            """
+        )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS job_store_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+        )
+        migrated = connection.execute(
+            "SELECT value FROM job_store_metadata WHERE key = 'encrypted_json_v1'"
+        ).fetchone()
+        if migrated is None:
+            rows = connection.execute(
+                "SELECT job_id, payload_json, result_json FROM jobs"
+            ).fetchall()
+            for row in rows:
+                payload = encrypt_job_json(row["payload_json"])
+                result = (
+                    encrypt_job_json(row["result_json"])
+                    if row["result_json"] is not None
+                    else None
+                )
+                connection.execute(
+                    "UPDATE jobs SET payload_json = ?, result_json = ? WHERE job_id = ?",
+                    (payload, result, row["job_id"]),
+                )
+            connection.execute(
+                "INSERT INTO job_store_metadata (key, value) VALUES ('encrypted_json_v1', '1')"
+            )
+        columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(jobs)")
+        }
+        if "user_id" not in columns:
+            connection.execute(
+                "ALTER TABLE jobs ADD COLUMN user_id TEXT"
+            )
+        connection.execute(
+            """
+            CREATE INDEX IF NOT EXISTS jobs_user_created_at
+            ON jobs (user_id, created_at)
             """
         )
         connection.execute(
@@ -129,7 +169,10 @@ def _validate_payload(
     return validated.dict()
 
 
-def create_job(request: CreateJobRequest) -> JobStatusResult:
+def create_job(
+    request: CreateJobRequest,
+    user_id: str | None = None,
+) -> JobStatusResult:
     operation = request.operation.strip().lower()
 
     if operation not in SUPPORTED_OPERATIONS:
@@ -147,11 +190,12 @@ def create_job(request: CreateJobRequest) -> JobStatusResult:
         connection.execute(
             """
             INSERT INTO jobs (
-                job_id, operation, payload_json, status, created_at, updated_at
+                job_id, user_id, operation, payload_json, status, created_at,
+                updated_at
             )
-            VALUES (?, ?, ?, 'queued', ?, ?)
+            VALUES (?, ?, ?, ?, 'queued', ?, ?)
             """,
-            (job_id, operation, json.dumps(payload), now, now),
+            (job_id, user_id, operation, encrypt_job_json(json.dumps(payload)), now, now),
         )
 
     return JobStatusResult(
@@ -161,16 +205,29 @@ def create_job(request: CreateJobRequest) -> JobStatusResult:
     )
 
 
-def get_job(job_id: str) -> JobStatusResult:
+def get_job(
+    job_id: str,
+    user_id: str | None = None,
+) -> JobStatusResult:
     with _connection() as connection:
-        row = connection.execute(
-            """
-            SELECT job_id, operation, status, error, result_json
-            FROM jobs
-            WHERE job_id = ?
-            """,
-            (job_id,),
-        ).fetchone()
+        if user_id is None:
+            row = connection.execute(
+                """
+                SELECT job_id, operation, status, error, result_json
+                FROM jobs
+                WHERE job_id = ?
+                """,
+                (job_id,),
+            ).fetchone()
+        else:
+            row = connection.execute(
+                """
+                SELECT job_id, operation, status, error, result_json
+                FROM jobs
+                WHERE job_id = ? AND user_id = ?
+                """,
+                (job_id, user_id),
+            ).fetchone()
 
     if row is None:
         raise ValueError(f"Job was not found: {job_id}")
@@ -181,11 +238,21 @@ def get_job(job_id: str) -> JobStatusResult:
         status=row["status"],
         error=row["error"],
         result=(
-            json.loads(row["result_json"])
+            json.loads(decrypt_job_json(row["result_json"]))
             if row["result_json"] is not None
             else None
         ),
     )
+
+
+def delete_job(job_id: str, user_id: str) -> None:
+    with _connection() as connection:
+        deleted = connection.execute(
+            "DELETE FROM jobs WHERE job_id = ? AND user_id = ?",
+            (job_id, user_id),
+        )
+    if deleted.rowcount != 1:
+        raise ValueError(f"Job was not found: {job_id}")
 
 
 def claim_next_job() -> QueuedJob | None:
@@ -217,7 +284,7 @@ def claim_next_job() -> QueuedJob | None:
         if updated.rowcount != 1:
             return None
 
-        payload = json.loads(row["payload_json"])
+        payload = json.loads(decrypt_job_json(row["payload_json"]))
         if not isinstance(payload, dict):
             raise RuntimeError(
                 f"Stored payload for job {row['job_id']} is not an object."
@@ -249,7 +316,7 @@ def complete_job(job_id: str, result: Any) -> None:
                 payload_json = '{}', updated_at = ?
             WHERE job_id = ? AND status = 'running'
             """,
-            (json.dumps(result), now, job_id),
+            (encrypt_job_json(json.dumps(result)), now, job_id),
         )
 
     if updated.rowcount != 1:

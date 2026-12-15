@@ -136,5 +136,29 @@
     "category": "section_completeness",
     "text": "Use conventional labels for sections such as Experience, Education, Skills, and Projects so resume parsers and readers can identify them.",
     "source": "ats_behavior"
+  },
+  {
+    "rule_id": "CL-TONE-FORMAL-001",
+    "category": "cover_letter",
+    "text": "For a formal cover-letter tone, use direct professional language, a respectful opening and closing, and specific evidence without slang or exaggerated claims.",
+    "source": "cover_letter_style_guide"
+  },
+  {
+    "rule_id": "CL-TONE-ENTHUSIASTIC-001",
+    "category": "cover_letter",
+    "text": "For an enthusiastic cover-letter tone, communicate genuine interest with energetic but measured language and connect that interest to verified experience and the role requirements.",
+    "source": "cover_letter_style_guide"
+  },
+  {
+    "rule_id": "CL-TONE-CONCISE-001",
+    "category": "cover_letter",
+    "text": "For a concise cover-letter tone, prioritize the strongest one or two verified qualifications, use short sentences, and remove repeated or generic statements.",
+    "source": "cover_letter_style_guide"
+  },
+  {
+    "rule_id": "CL-LENGTH-001",
+    "category": "cover_letter",
+    "text": "Match the requested cover-letter length: short drafts should be about 100 to 150 words, standard drafts about 180 to 250 words, and detailed drafts about 250 to 350 words.",
+    "source": "cover_letter_style_guide"
   }
 ]

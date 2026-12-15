@@ -65,11 +65,11 @@ def calculate_ats_score(request: ATSScoreRequest) -> ATSScoreResult:
         readability=_score_readability(resume, citations),
     )
     overall = round(
-        breakdown.format_compliance * 0.20
-        + breakdown.section_completeness * 0.20
-        + breakdown.keyword_match * 0.25
+        breakdown.format_compliance * 0.25
+        + breakdown.section_completeness * 0.15
+        + breakdown.keyword_match * 0.30
         + breakdown.quantification * 0.20
-        + breakdown.readability * 0.15,
+        + breakdown.readability * 0.10,
         2,
     )
     citations.append(
@@ -77,8 +77,9 @@ def calculate_ats_score(request: ATSScoreRequest) -> ATSScoreResult:
             rule_id="OVERALL_WEIGHTED_SCORE",
             source=FORMAT_RULES_SOURCE,
             note=(
-                "Overall score uses weights: format 20%, sections 20%, "
-                "keywords 25%, quantification 20%, readability 15%."
+                "Overall score uses case-study weights: format 25%, "
+                "sections 15%, keywords 30%, quantification 20%, "
+                "readability 10%."
             ),
         )
     )

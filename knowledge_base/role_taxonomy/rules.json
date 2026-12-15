@@ -1,0 +1,62 @@
+[
+  {
+    "rule_id": "TAXONOMY-SWE-BACKEND",
+    "role": "Backend Engineer",
+    "category": "role_taxonomy",
+    "required_skills": ["Python", "Java", "Go", "Node.js", "SQL", "PostgreSQL", "REST APIs", "Microservices"],
+    "preferred_skills": ["Docker", "Kubernetes", "Redis", "Kafka", "AWS", "CI/CD", "GraphQL", "gRPC"],
+    "synonyms": {
+      "python": ["python3", "py"],
+      "fastapi": ["fast-api", "fastapi framework"],
+      "postgresql": ["postgres", "pgsql"],
+      "rest apis": ["restful", "rest api", "rest web services"],
+      "aws": ["amazon web services", "amazon aws"],
+      "kubernetes": ["k8s"],
+      "docker": ["containerization", "containers"]
+    },
+    "source": "role_taxonomy"
+  },
+  {
+    "rule_id": "TAXONOMY-SWE-FRONTEND",
+    "role": "Frontend Engineer",
+    "category": "role_taxonomy",
+    "required_skills": ["JavaScript", "TypeScript", "React", "HTML5", "CSS3", "Next.js"],
+    "preferred_skills": ["Tailwind CSS", "Redux", "GraphQL", "Jest", "Webpack", "Vite", "Performance Optimization"],
+    "synonyms": {
+      "javascript": ["js", "ecmascript"],
+      "typescript": ["ts"],
+      "react": ["react.js", "reactjs"],
+      "next.js": ["nextjs", "next"],
+      "tailwind css": ["tailwind", "tailwindcss"]
+    },
+    "source": "role_taxonomy"
+  },
+  {
+    "rule_id": "TAXONOMY-DATA-SCIENCE",
+    "role": "Data Scientist",
+    "category": "role_taxonomy",
+    "required_skills": ["Python", "SQL", "Pandas", "NumPy", "Scikit-Learn", "Machine Learning", "Statistics"],
+    "preferred_skills": ["PyTorch", "TensorFlow", "NLP", "LLMs", "Deep Learning", "Tableau", "Spark", "MLflow"],
+    "synonyms": {
+      "scikit-learn": ["sklearn"],
+      "pytorch": ["torch"],
+      "machine learning": ["ml"],
+      "natural language processing": ["nlp"],
+      "large language models": ["llm", "llms", "genai"]
+    },
+    "source": "role_taxonomy"
+  },
+  {
+    "rule_id": "TAXONOMY-DEVOPS-CLOUD",
+    "role": "DevOps / Cloud Engineer",
+    "category": "role_taxonomy",
+    "required_skills": ["Linux", "Docker", "Kubernetes", "AWS", "Terraform", "CI/CD", "Bash"],
+    "preferred_skills": ["GCP", "Azure", "Prometheus", "Grafana", "Ansible", "Helm", "ArgoCD"],
+    "synonyms": {
+      "continuous integration": ["ci/cd", "ci-cd"],
+      "terraform": ["iac", "infrastructure as code"],
+      "kubernetes": ["k8s"]
+    },
+    "source": "role_taxonomy"
+  }
+]

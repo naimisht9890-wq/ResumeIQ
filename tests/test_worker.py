@@ -72,6 +72,28 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(failed.error, "The uploaded file is empty")
         self.assertIsNone(failed.result)
 
+    def test_worker_renders_resume_pdf(self) -> None:
+        job = create_job(
+            CreateJobRequest(
+                operation="rendering",
+                payload={
+                    "format": "pdf",
+                    "resume": {
+                        "contact": {"name": "Alex Morgan"},
+                        "skills": ["Python"],
+                    },
+                },
+            )
+        )
+
+        self.assertTrue(run_one_job())
+        completed = get_job(job.job_id)
+
+        self.assertEqual(completed.status, "completed")
+        assert completed.result is not None
+        self.assertEqual(completed.result["filename"], "resume.pdf")
+        self.assertEqual(completed.result["content_type"], "application/pdf")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,9 +15,6 @@ from app.models.schemas import (
     StrengthsWeaknessesRequest,
     TailorResumeRequest,
 )
-from app.services.ats_scoring import calculate_ats_score
-from app.services.cover_letter_generator import generate_cover_letter
-from app.services.feedback_generator import generate_grounded_feedback
 from app.services.job_description_parser import parse_job_description_text
 from app.services.job_store import (
     QueuedJob,
@@ -27,11 +24,17 @@ from app.services.job_store import (
     purge_expired_jobs,
     recover_interrupted_jobs,
 )
-from app.services.resume_extraction import extract_resume_text
+from app.services.resume_extraction import (
+    detect_resume_layout_flags,
+    extract_resume_text,
+)
 from app.services.resume_parser import parse_resume_text
-from app.services.resume_renderer import render_resume_docx
 from app.services.skill_gap_analysis import analyze_skill_gap
-from app.services.resume_tailoring import tailor_resume
+from app.pipelines.ats_scoring import pipeline as ats_scoring_pipeline
+from app.pipelines.critique import pipeline as critique_pipeline
+from app.pipelines.tailoring import pipeline as tailoring_pipeline
+from app.pipelines.cover_letter import pipeline as cover_letter_pipeline
+from app.pipelines.rendering import pipeline as rendering_pipeline
 
 
 LOGGER = logging.getLogger("resumeiq.worker")
@@ -66,7 +69,14 @@ def execute_job(job: QueuedJob) -> Any:
                 "Resume parsing payload contains invalid base64 content."
             ) from error
         text = extract_resume_text(payload.filename, file_bytes)
-        return parse_resume_text(text)
+        resume = parse_resume_text(text)
+        resume.red_flags = list(
+            dict.fromkeys(
+                resume.red_flags
+                + detect_resume_layout_flags(payload.filename, file_bytes)
+            )
+        )
+        return resume
 
     if job.operation == "job_description_parsing":
         payload = _validate_payload(
@@ -77,7 +87,7 @@ def execute_job(job: QueuedJob) -> Any:
 
     if job.operation == "ats_scoring":
         request = _validate_payload(job.payload, ATSScoreRequest)
-        return calculate_ats_score(request)
+        return ats_scoring_pipeline.run(request)
 
     if job.operation == "skill_gap_analysis":
         request = _validate_payload(
@@ -91,22 +101,22 @@ def execute_job(job: QueuedJob) -> Any:
             job.payload,
             StrengthsWeaknessesRequest,
         )
-        return generate_grounded_feedback(request)
+        return critique_pipeline.run(request)
 
     if job.operation == "tailoring":
         request = _validate_payload(job.payload, TailorResumeRequest)
-        return tailor_resume(request)
+        return tailoring_pipeline.run(request)
 
     if job.operation == "cover_letter":
         request = _validate_payload(job.payload, CoverLetterRequest)
-        return generate_cover_letter(request)
+        return cover_letter_pipeline.run(request)
 
     if job.operation == "rendering":
         request = _validate_payload(job.payload, RenderResumeRequest)
-        document = render_resume_docx(request.resume)
+        document, filename, content_type = rendering_pipeline.run(request)
         return {
-            "filename": "resume.docx",
-            "content_type": DOCX_CONTENT_TYPE,
+            "filename": filename,
+            "content_type": content_type,
             "content_base64": base64.b64encode(document).decode("ascii"),
         }
 

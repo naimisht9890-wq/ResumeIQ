@@ -1,0 +1,66 @@
+[
+  {
+    "rule_id": "ATS-WORKDAY-001",
+    "category": "ats_behavior",
+    "applies_to": ["Workday"],
+    "severity": "high",
+    "source": "ats_rules",
+    "text": "Workday ATS strips tables, floating text boxes, and multi-column layouts into unpredictable sequential text streams. Resumes must strictly use a single-column layout with standard linear paragraphs."
+  },
+  {
+    "rule_id": "ATS-GREENHOUSE-002",
+    "category": "ats_behavior",
+    "applies_to": ["Greenhouse"],
+    "severity": "medium",
+    "source": "ats_rules",
+    "text": "Greenhouse relies heavily on exact keyword matching against the job description and section header standard names (Experience, Education, Skills). Creative headers like 'Where I Have Been' fail to parse into structured candidate records."
+  },
+  {
+    "rule_id": "ATS-TALEO-003",
+    "category": "ats_behavior",
+    "applies_to": ["Taleo", "Oracle"],
+    "severity": "high",
+    "source": "ats_rules",
+    "text": "Taleo parser fails when reading content placed inside PDF/DOCX headers and footers. Essential contact details (email, phone, LinkedIn) must be placed in the document body, not header/footer zones."
+  },
+  {
+    "rule_id": "ATS-ICIMS-004",
+    "category": "ats_behavior",
+    "applies_to": ["iCIMS"],
+    "severity": "high",
+    "source": "ats_rules",
+    "text": "iCIMS OCR parsers frequently scramble non-standard bullet symbols, icons, graphics, and images. Standard round bullet points (• or -) and standard system fonts (Arial, Calibri, Times New Roman, Helvetica) should always be used."
+  },
+  {
+    "rule_id": "ATS-FONT-005",
+    "category": "formatting",
+    "applies_to": ["all"],
+    "severity": "medium",
+    "source": "ats_rules",
+    "text": "Non-standard custom fonts without embedded glyph tables in PDF files cause character extraction failures resulting in garbled text during ATS ingestion."
+  },
+  {
+    "rule_id": "ATS-DATES-006",
+    "category": "section_completeness",
+    "applies_to": ["all"],
+    "severity": "medium",
+    "source": "ats_rules",
+    "text": "Work experience dates should include both month and year (e.g., 'Jan 2021 - Present' or '01/2021 - Present') so ATS engines can accurately calculate years of relevant experience."
+  },
+  {
+    "rule_id": "ATS-CONTACT-007",
+    "category": "contact",
+    "applies_to": ["all"],
+    "severity": "critical",
+    "source": "ats_rules",
+    "text": "Every resume must contain a parseable email address and phone number formatted consistently. Hyperlinks should display readable plain text."
+  },
+  {
+    "rule_id": "ATS-FILE-FORMAT-008",
+    "category": "format_compliance",
+    "applies_to": ["all"],
+    "severity": "high",
+    "source": "ats_rules",
+    "text": "Submit resumes in plain DOCX or machine-readable vector PDF. Scanned image PDFs without selectable text fail ATS parsing completely."
+  }
+]

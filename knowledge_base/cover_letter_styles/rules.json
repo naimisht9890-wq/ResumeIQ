@@ -1,0 +1,43 @@
+[
+  {
+    "rule_id": "STYLE-FORMAL-001",
+    "tone": "formal",
+    "category": "cover_letter_styles",
+    "severity": "medium",
+    "structure": [
+      "Salutation & role application statement citing target position",
+      "Executive overview of technical background and years in industry",
+      "Specific achievement with quantifiable business impact relevant to role",
+      "Company alignment and closing call-to-action"
+    ],
+    "exemplar": "Dear Hiring Team,\n\nI am writing to express my strong interest in the [Role] position at [Company]. With extensive experience in [Core Skill] and [Domain], I have architected systems that increased throughput by [Metric] while reducing operational overhead.\n\nThroughout my career at [Previous Company], I led initiatives that directly address your requirement for [JD Skill]. For example, [Specific Verified Achievement from Resume].\n\nI welcome the opportunity to discuss how my technical expertise and problem-solving methodology can support [Company]'s strategic goals.\n\nSincerely,\n[Candidate Name]",
+    "source": "cover_letter_styles"
+  },
+  {
+    "rule_id": "STYLE-ENTHUSIASTIC-002",
+    "tone": "enthusiastic",
+    "category": "cover_letter_styles",
+    "severity": "medium",
+    "structure": [
+      "Energetic hook connecting candidate's passion with company mission",
+      "Dynamic highlight of high-impact engineering projects",
+      "Excitement about team technologies and specific upcoming roadmap challenges",
+      "Enthusiastic closing"
+    ],
+    "exemplar": "Hello [Hiring Manager / Team],\n\nI was thrilled to see the opening for [Role] at [Company]! Having followed your recent progress in [Industry/Tech], I am eager to bring my background in [Core Tech] to your team.\n\nAt [Previous Company], I thrived on tackling high-scale challenges—such as [Resume Fact], which delivered [Metric Improvement]. I am especially excited about [Company]'s focus on [JD Requirement], where I can immediately contribute.\n\nI would love to connect and share more about how we can build great products together!\n\nBest regards,\n[Candidate Name]",
+    "source": "cover_letter_styles"
+  },
+  {
+    "rule_id": "STYLE-CONCISE-003",
+    "tone": "concise",
+    "category": "cover_letter_styles",
+    "severity": "medium",
+    "structure": [
+      "Direct role application and candidate core thesis",
+      "3 bullet points directly mapping resume facts to JD requirements",
+      "Direct closing"
+    ],
+    "exemplar": "Dear [Hiring Manager],\n\nI am applying for the [Role] position at [Company]. Here is a snapshot of how my experience aligns with your core requirements:\n\n• [Requirement 1]: [Verified resume metric/fact].\n• [Requirement 2]: [Verified technology stack expertise].\n• [Requirement 3]: [Verified leadership or scaling achievement].\n\nThank you for your time and consideration. I look forward to speaking with you.\n\nSincerely,\n[Candidate Name]",
+    "source": "cover_letter_styles"
+  }
+]
